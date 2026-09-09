@@ -87,4 +87,15 @@ public sealed class HeStore(AppDbContext db)
     public Task GravarEventoAsync(EventoAcesso ev) { db.EventosAcesso.Add(ev); return db.SaveChangesAsync(); }
     public Task GravarAuditoriaAsync(AuditoriaAdmin ev) { db.AuditoriaAdmin.Add(ev); return db.SaveChangesAsync(); }
     public IQueryable<EventoAcesso> EventosDa(int cid) => db.EventosAcesso.Where(e => e.CompetenciaId == cid);
+
+    public Task<List<Vinculo>> ListarVinculosAsync()
+        => db.Vinculos.OrderBy(v => v.NormNome).ToListAsync();
+
+    // Eventos da porta de login (tipo login/tentativa) a partir de um instante: não têm
+    // CompetenciaId (acontecem antes do painel); alimentam a coluna "tentativas" do relatório.
+    public Task<List<EventoAcesso>> EventosLoginDesdeAsync(DateTime utc)
+        => db.EventosAcesso
+            .Where(e => e.Utc >= utc && (e.Tipo == "login" || e.Tipo == "tentativa"))
+            .OrderBy(e => e.Utc)
+            .ToListAsync();
 }

@@ -1,0 +1,330 @@
+using System.Globalization;
+using System.Text.Json;
+using ClosedXML.Excel;
+using He.App.Data;
+using He.App.Domain;
+using He.App.Identity;
+using He.App.Services;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.EntityFrameworkCore;
+
+namespace He.App.Api;
+
+public sealed record VincularDto(string Sid, string Sam, string DisplayName, string NormNome);
+
+public static class AdminEndpoints
+{
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/api/competencias", async (HeStore store, HttpContext ctx) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var lista = await store.ListarAsync();
+            return Results.Ok(lista.Select(c => new
+            {
+                c.Id,
+                c.Nome,
+                c.PeriodoInicio,
+                c.PeriodoFim,
+                c.Ativa,
+                c.ImportadaEm
+            }));
+        }).RequireAuthorization("Auditor");
+
+        var admin = app.MapGroup("/api/admin").RequireAuthorization("Auditor");
+
+        admin.MapGet("/pessoas", async (int? competenciaId, HttpContext ctx, HeStore store) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+
+            var comp = competenciaId is null ? await store.AtivaAsync() : await store.PorIdAsync(competenciaId.Value);
+            if (comp is null)
+                return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
+
+            var secoes = await store.SecoesDa(comp.Id).ToListAsync();
+            var catalogo = RelatorioService.CatalogoDe(secoes);
+            var vinculos = await store.ListarVinculosAsync();
+            var vinculoPorNorm = vinculos
+                .Where(v => v.NormNome.Length > 0)
+                .GroupBy(v => v.NormNome, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+            var pessoas = catalogo.Select(p =>
+            {
+                vinculoPorNorm.TryGetValue(p.NormNome, out var v);
+                return new
+                {
+                    pessoa = p.Nome,
+                    normNome = p.NormNome,
+                    niveis = p.Niveis,
+                    numeroSecoes = p.NumeroSecoes,
+                    area = p.Area,
+                    vinculo = v is null ? null : new { sam = v.SamAccountName, sid = v.ObjectSid },
+                    status = v is null ? "semVinculo" : "vinculado"
+                };
+            }).ToList();
+
+            return Results.Ok(new { competenciaId = comp.Id, pessoas });
+        });
+
+        admin.MapGet("/ad/search", async (string? q, HttpContext ctx, IAdSearch ad, HeStore store, ICurrentUser cu) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var termo = q?.Trim() ?? "";
+            if (termo.Length < 3)
+                return Results.Json(new { erro = "Busca exige ao menos 3 caracteres." }, statusCode: 400);
+
+            var ok = true;
+            List<AdCandidato> resultados;
+            try
+            {
+                resultados = await ad.BuscarAsync(termo);
+            }
+            catch
+            {
+                ok = false;
+                resultados = new List<AdCandidato>();
+            }
+
+            await store.GravarAuditoriaAsync(new AuditoriaAdmin
+            {
+                Utc = DateTime.UtcNow,
+                SamAccountName = cu.Sam,
+                Acao = "busca-ad",
+                Detalhe = ok ? $"q={termo}; resultados={resultados.Count}" : $"q={termo}; falha"
+            });
+
+            if (!ok)
+                return Results.Json(new { erro = "Falha na busca ao AD." }, statusCode: 503);
+
+            return Results.Ok(new
+            {
+                q = termo,
+                resultados = resultados.Select(r => new { r.Sid, r.Sam, r.DisplayName })
+            });
+        });
+
+        admin.MapPost("/import", async (HttpContext ctx, IAntiforgery af,
+                ImportacaoService imp, ICurrentUser cu) =>
+        {
+            try
+            {
+                await af.ValidateRequestAsync(ctx);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+
+            IFormCollection form;
+            try
+            {
+                form = await ctx.Request.ReadFormAsync();
+            }
+            catch
+            {
+                return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400);
+            }
+
+            var arquivo = form.Files.GetFile("arquivo");
+            var nome = form["nome"].ToString();
+            var inicio = form["inicio"].ToString();
+            var fim = form["fim"].ToString();
+
+            // Fallback: campo JSON "meta" com { nome, inicio, fim } quando não vierem no form.
+            if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(inicio) || string.IsNullOrWhiteSpace(fim))
+            {
+                var meta = form["meta"].ToString();
+                if (!string.IsNullOrWhiteSpace(meta))
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(meta);
+                        var r = doc.RootElement;
+                        if (r.TryGetProperty("nome", out var pn)) nome = pn.GetString();
+                        if (r.TryGetProperty("inicio", out var pi)) inicio = pi.GetString();
+                        if (r.TryGetProperty("fim", out var pf)) fim = pf.GetString();
+                    }
+                    catch
+                    {
+                        return Results.Json(new { erro = "Campo 'meta' com JSON inválido." }, statusCode: 400);
+                    }
+                }
+            }
+
+            nome = nome?.Trim() ?? "";
+            if (nome.Length == 0)
+                return Results.Json(new { erro = "Campo 'nome' é obrigatório." }, statusCode: 400);
+            if (!TentarData(inicio, out var ini) || !TentarData(fim, out var f))
+                return Results.Json(new { erro = "Datas 'inicio'/'fim' inválidas (esperado yyyy-MM-dd)." }, statusCode: 400);
+            if (f < ini)
+                return Results.Json(new { erro = "'fim' deve ser maior ou igual a 'inicio'." }, statusCode: 400);
+            if (arquivo is null || arquivo.Length == 0)
+                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+
+            using var stream = arquivo.OpenReadStream();
+            var res = await imp.ImportarAsync(stream, nome, ini, f, cu.Sam);
+
+            if (!res.Sucesso)
+                return Results.Json(new { erro = res.Erro ?? "Falha na importação.", erros = res.Erros }, statusCode: 400);
+
+            return Results.Ok(new
+            {
+                competenciaId = res.CompetenciaId,
+                secoes = res.Secoes,
+                lancamentos = res.Lancamentos,
+                erros = res.Erros,
+                avisos = res.Avisos,
+                orfaos = res.Orfaos
+            });
+        });
+
+        admin.MapPost("/vinculos", async (VincularDto d, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
+        {
+            try
+            {
+                await af.ValidateRequestAsync(ctx);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+
+            if (d is null
+                || string.IsNullOrWhiteSpace(d.Sid) || string.IsNullOrWhiteSpace(d.Sam)
+                || string.IsNullOrWhiteSpace(d.DisplayName) || string.IsNullOrWhiteSpace(d.NormNome))
+                return Results.Json(new { erro = "Campos obrigatórios: sid, sam, displayName, normNome." }, statusCode: 400);
+
+            var norm = Texto.Norm(d.NormNome);
+            if (norm.Length == 0)
+                return Results.Json(new { erro = "normNome inválido." }, statusCode: 400);
+
+            try
+            {
+                await store.VincularAsync(d.Sid.Trim(), d.Sam.Trim(), d.DisplayName.Trim(), norm, cu.Sam);
+            }
+            catch (DbUpdateException)
+            {
+                return Results.Json(new { erro = "SID ou nome já vinculado a outro gestor." }, statusCode: 409);
+            }
+
+            // Trilha de "vincular" consolidada no endpoint (DesvincularAsync já grava a dela).
+            await store.GravarAuditoriaAsync(new AuditoriaAdmin
+            {
+                Utc = DateTime.UtcNow,
+                SamAccountName = d.Sam.Trim(),
+                Acao = "vincular",
+                Detalhe = $"norm={norm}; por={cu.Sam}"
+            });
+
+            return Results.NoContent();
+        });
+
+        admin.MapDelete("/vinculos/{sid}", async (string sid, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
+        {
+            try
+            {
+                await af.ValidateRequestAsync(ctx);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+
+            await store.DesvincularAsync(sid, cu.Sam);
+            return Results.NoContent();
+        });
+
+        admin.MapGet("/relatorio", async (int? competenciaId, HttpContext ctx, HeStore store,
+                RelatorioService rel, ICurrentUser cu) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+                var id = competenciaId ?? (await store.AtivaAsync())?.Id;
+                if (id is null)
+                    return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
+
+                var relatorio = await rel.MontarAsync(id.Value);
+                if (relatorio is null)
+                    return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
+
+                await store.GravarAuditoriaAsync(new AuditoriaAdmin
+                {
+                    Utc = DateTime.UtcNow,
+                    SamAccountName = cu.Sam,
+                    Acao = "relatorio",
+                    Detalhe = $"competenciaId={id}"
+                });
+
+                return Results.Ok(relatorio);
+            });
+
+        admin.MapGet("/relatorio.xlsx", async (int? competenciaId, HttpContext ctx, HeStore store,
+                RelatorioService rel, ICurrentUser cu) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+                var id = competenciaId ?? (await store.AtivaAsync())?.Id;
+                if (id is null)
+                    return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
+
+                var relatorio = await rel.MontarAsync(id.Value);
+                if (relatorio is null)
+                    return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
+
+                await store.GravarAuditoriaAsync(new AuditoriaAdmin
+                {
+                    Utc = DateTime.UtcNow,
+                    SamAccountName = cu.Sam,
+                    Acao = "relatorio",
+                    Detalhe = $"competenciaId={id}; xlsx"
+                });
+
+                var bytes = XlsxDe(relatorio);
+                var nomeArq = $"relatorio-{relatorio.Competencia.Nome.Replace('/', '-')}-{relatorio.Competencia.PeriodoInicio:yyyyMM}.xlsx";
+                return Results.File(bytes,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nomeArq);
+            });
+    }
+
+    private static bool TentarData(string? s, out DateOnly data)
+    {
+        data = default;
+        return !string.IsNullOrWhiteSpace(s)
+            && (DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out data)
+                || DateOnly.TryParseExact(s, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"),
+                    DateTimeStyles.None, out data));
+    }
+
+    private static byte[] XlsxDe(RelatorioDto rel)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Relatório");
+
+        string[] h = { "Pessoa", "Níveis", "Nº seções", "Extras (min)", "Vínculo (sam)", "Sessões",
+            "Eventos", "Tentativas", "Minutos total", "Primeiro acesso", "Último acesso", "Status" };
+        for (var c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
+
+        var r = 2;
+        foreach (var l in rel.Linhas)
+        {
+            ws.Cell(r, 1).Value = l.Pessoa;
+            ws.Cell(r, 2).Value = string.Join(", ", l.Niveis);
+            ws.Cell(r, 3).Value = l.NumeroSecoes;
+            ws.Cell(r, 4).Value = l.ExtrasMinutosNaArea;
+            ws.Cell(r, 5).Value = l.Vinculo ?? "";
+            ws.Cell(r, 6).Value = l.Sessoes;
+            ws.Cell(r, 7).Value = l.Eventos;
+            ws.Cell(r, 8).Value = l.Tentativas;
+            ws.Cell(r, 9).Value = l.MinutosTotal;
+            ws.Cell(r, 10).Value = l.PrimeiroAcesso?.ToString("yyyy-MM-dd HH:mm") ?? "";
+            ws.Cell(r, 11).Value = l.UltimoAcesso?.ToString("yyyy-MM-dd HH:mm") ?? "";
+            ws.Cell(r, 12).Value = l.Status;
+            r++;
+        }
+
+        ws.Columns(1, 12).AdjustToContents();
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+}

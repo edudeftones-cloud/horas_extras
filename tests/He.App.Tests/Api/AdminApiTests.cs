@@ -1,0 +1,428 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading.Tasks;
+using He.App.Data;
+using He.App.Domain;
+using He.App.Identity;
+using He.App.Tests;
+using He.App.Tests.Fakes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+public class AdminApiTests
+{
+    private const string Ger = "LOURDES SOANE GUIMARAES ALVES";
+
+    [Fact]
+    public async Task Import_auditor_cria_competencia_ativa_relinka_e_reporta_orfaos()
+    {
+        using var host = await CriarAsync();
+        // Vínculo pré-existente (NormNome casa com líder da nova planilha → permanece) e
+        // um vínculo cujo NormNome não lidera mais (→ órfão reportado, não removido).
+        await SeedVinculoAsync(host.Factory, "S-1-5-21-x-2001", "lourdes", Texto.Norm(Ger));
+        await SeedVinculoAsync(host.Factory, "S-1-5-21-x-2002", "fulana.ad", Texto.Norm("FULANA DE TAL SUMIU"));
+
+        var xlsx = new XlsxBuilder()
+            .ComMapa(("SECAO ALFA", "SUP A", Ger, "DIR A"))
+            .ComExtras(
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"),
+                ("000002", "MARIA", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "21/08/2026", "2:00"))
+            .Gerar().ToArray();
+
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", xlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+        var compId = root.GetProperty("competenciaId").GetInt32();
+        Assert.Equal(1, root.GetProperty("secoes").GetInt32());
+        Assert.Equal(2, root.GetProperty("lancamentos").GetInt32());
+        Assert.Empty(root.GetProperty("erros").EnumerateArray());
+        Assert.Empty(root.GetProperty("avisos").EnumerateArray());
+
+        // Órfão: vínculo cujo NormNome não lidera na nova ativa (mantido + reportado).
+        var orfaos = root.GetProperty("orfaos").EnumerateArray()
+            .Select(o => o.GetProperty("normNome").GetString()!).ToList();
+        Assert.Contains(Texto.Norm("FULANA DE TAL SUMIU"), orfaos);
+        Assert.DoesNotContain(Texto.Norm(Ger), orfaos);
+
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+            var ativa = (await store.AtivaAsync())!;
+            Assert.Equal(compId, ativa.Id);
+            Assert.Equal("Setembro/2026", ativa.Nome);
+            Assert.True(ativa.Ativa);
+            // Vínculo pré-existente sobrevive (relink por NormNome) e o órfão não é removido.
+            Assert.NotNull(await store.PorNormNomeAsync(Texto.Norm(Ger)));
+            Assert.NotNull(await store.PorNormNomeAsync(Texto.Norm("FULANA DE TAL SUMIU")));
+        }
+
+        var pessoas = await c.GetAsync("/api/admin/pessoas?competenciaId=" + compId);
+        Assert.Equal(200, (int)pessoas.StatusCode);
+        using var docP = Json(await pessoas.Content.ReadAsStringAsync());
+        var lista = docP.RootElement.GetProperty("pessoas").EnumerateArray().ToList();
+        var lourdes = lista.Single(p => p.GetProperty("normNome").GetString() == Texto.Norm(Ger));
+        Assert.Equal("vinculado", lourdes.GetProperty("status").GetString());
+        Assert.Equal("lourdes", lourdes.GetProperty("vinculo").GetProperty("sam").GetString());
+        Assert.Contains("Gerente", lourdes.GetProperty("niveis").EnumerateArray().Select(n => n.GetString()));
+    }
+
+    [Fact]
+    public async Task Relatorio_status_acessou_nao_acessou_e_sem_vinculo_ad()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
+        await SeedVinculoAsync(host.Factory, "S-1-5-21-x-3001", "ana.painel", "ANA SUPERVISORA");
+        await SeedVinculoAsync(host.Factory, "S-1-5-21-x-3002", "deb.painel", "DEBORA SUPERVISORA");
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var compId = (await db.Competencias.AsNoTracking().SingleAsync(c => c.Nome == "Setembro/2026")).Id;
+        var t0 = DateTime.UtcNow;
+        db.EventosAcesso.AddRange(
+            new EventoAcesso { Utc = t0, SamAccountName = "ana.painel", DisplayName = "Ana", Tipo = "open", CompetenciaId = compId },
+            new EventoAcesso { Utc = t0.AddMinutes(5), SamAccountName = "ana.painel", DisplayName = "Ana", Tipo = "heartbeat", CompetenciaId = compId },
+            // tentativa não tem CompetenciaId (porta de login) e NÃO colapsa em acesso.
+            new EventoAcesso { Utc = t0.AddMinutes(1), SamAccountName = "deb.painel", DisplayName = "Deb", Tipo = "tentativa", Pagina = "login" });
+        await db.SaveChangesAsync();
+
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync("/api/admin/relatorio?competenciaId=" + compId);
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var rel = doc.RootElement;
+        Assert.Equal(compId, rel.GetProperty("competencia").GetProperty("id").GetInt32());
+        Assert.True(rel.GetProperty("janelaDisponibilidade").GetProperty("ativa").GetBoolean());
+
+        var linhas = rel.GetProperty("linhas").EnumerateArray().ToList();
+        var ana = linhas.Single(l => l.GetProperty("normNome").GetString() == "ANA SUPERVISORA");
+        Assert.Equal("Acessou", ana.GetProperty("status").GetString());
+        Assert.Equal("ana.painel", ana.GetProperty("vinculo").GetString());
+        Assert.True(ana.GetProperty("sessoes").GetInt32() >= 1);
+        Assert.Equal(60, ana.GetProperty("extrasMinutosNaArea").GetInt32());
+
+        var deb = linhas.Single(l => l.GetProperty("normNome").GetString() == "DEBORA SUPERVISORA");
+        Assert.Equal("Não acessou", deb.GetProperty("status").GetString());
+        Assert.Equal(1, deb.GetProperty("tentativas").GetInt32());
+        Assert.Equal(0, deb.GetProperty("sessoes").GetInt32());
+
+        var bia = linhas.Single(l => l.GetProperty("normNome").GetString() == "BIA GERENTE");
+        Assert.Equal("Sem vínculo AD", bia.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, bia.GetProperty("vinculo").ValueKind);
+
+        // Não acessou (e tentativas) vêm primeiro que Acessou/Sem vínculo na listagem.
+        var statuses = linhas.Select(l => l.GetProperty("status").GetString()).ToList();
+        Assert.Equal("Não acessou", statuses[0]);
+
+        // Exportação .xlsx das mesmas linhas.
+        var xlsx = await c.GetAsync("/api/admin/relatorio.xlsx?competenciaId=" + compId);
+        Assert.Equal(200, (int)xlsx.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            xlsx.Content.Headers.ContentType!.MediaType);
+        var corpo = await xlsx.Content.ReadAsByteArrayAsync();
+        Assert.True(corpo.Length > 0 && corpo[0] == (byte)'P' && corpo[1] == (byte)'K'); // assinatura zip/xlsx
+
+        using (var s2 = host.Factory.Services.CreateScope())
+        {
+            var db2 = s2.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.True(await db2.AuditoriaAdmin.AsNoTracking()
+                .AnyAsync(a => a.Acao == "relatorio" && a.SamAccountName == "admin"));
+        }
+    }
+
+    [Fact]
+    public async Task Nao_auditor_recebe_403_em_admin()
+    {
+        using var host = await CriarAsync(f => { f.EhAuditor = false; f.GruposAuditor = false; });
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" });
+
+        Assert.Equal(403, (int)(await c.GetAsync("/api/competencias")).StatusCode);
+        Assert.Equal(403, (int)(await c.GetAsync("/api/admin/pessoas")).StatusCode);
+        Assert.Equal(403, (int)(await c.PostJsonAsync("/api/admin/vinculos",
+            new { sid = "S-1-5-21-x-1", sam = "edu", displayName = "Edu", normNome = "BIA GERENTE" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Ad_search_com_q_curto_400()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        Assert.Equal(400, (int)(await c.GetAsync("/api/admin/ad/search?q=ab")).StatusCode);
+        Assert.Equal(400, (int)(await c.GetAsync("/api/admin/ad/search")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Ad_search_valido_retorna_candidatos_e_loga_busca_ad()
+    {
+        using var host = await CriarAsync(configAd: a =>
+        {
+            a.Resultados.Add(new AdCandidato("S-1-5-21-x-77", "eduardo", "Eduardo G"));
+            a.Resultados.Add(new AdCandidato("S-1-5-21-x-78", "ednalva", "Ednalva M"));
+        });
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync("/api/admin/ad/search?q=edu");
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var res = doc.RootElement.GetProperty("resultados").EnumerateArray().ToList();
+        Assert.Equal(2, res.Count);
+        Assert.Equal("eduardo", res[0].GetProperty("sam").GetString());
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await db.AuditoriaAdmin.AsNoTracking()
+            .AnyAsync(a => a.Acao == "busca-ad" && a.Detalhe!.Contains("q=edu") && a.Detalhe.Contains("resultados=2")));
+    }
+
+    [Fact]
+    public async Task Vincular_ok_204_duplicado_409_e_desvincular_204()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var corpo = new { sid = "S-1-5-21-x-4001", sam = "bia.painel", displayName = "Bia", normNome = "BIA GERENTE" };
+        var ok = await c.PostJsonAsync("/api/admin/vinculos", corpo);
+        Assert.Equal(204, (int)ok.StatusCode);
+
+        var dup = await c.PostJsonAsync("/api/admin/vinculos", corpo);
+        Assert.Equal(409, (int)dup.StatusCode);
+        using var docDup = Json(await dup.Content.ReadAsStringAsync());
+        Assert.NotNull(docDup.RootElement.GetProperty("erro").GetString());
+
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(1, await db.Vinculos.AsNoTracking().CountAsync());
+            Assert.Equal(1, await db.AuditoriaAdmin.AsNoTracking().CountAsync(a => a.Acao == "vincular"));
+        }
+
+        var del = await c.DeleteAsync("/api/admin/vinculos/S-1-5-21-x-4001");
+        Assert.Equal(204, (int)del.StatusCode);
+
+        using var s2 = host.Factory.Services.CreateScope();
+        var db2 = s2.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Null(await db2.Vinculos.AsNoTracking().FirstOrDefaultAsync(v => v.ObjectSid == "S-1-5-21-x-4001"));
+        Assert.Equal(1, await db2.AuditoriaAdmin.AsNoTracking().CountAsync(a => a.Acao == "desvincular"));
+    }
+
+    [Fact]
+    public async Task Import_estrutura_invalida_400_com_erros()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        // Só a aba EXTRAS (sem "GESTORES POR SEÇÃO") → falha estrutural.
+        var xlsx = new XlsxBuilder()
+            .ComExtras(("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"))
+            .Gerar().ToArray();
+
+        var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", xlsx);
+        Assert.Equal(400, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        Assert.NotNull(doc.RootElement.GetProperty("erro").GetString());
+        Assert.NotEmpty(doc.RootElement.GetProperty("erros").EnumerateArray());
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.Competencias.AsNoTracking().ToListAsync());
+    }
+
+    // ----- helpers ---------------------------------------------------------
+
+    private static CompetenciaDados CenarioRelatorio() => new()
+    {
+        Nome = "Setembro/2026",
+        PeriodoInicio = new DateOnly(2026, 8, 20),
+        PeriodoFim = new DateOnly(2026, 9, 19),
+        Secoes =
+        {
+            new SecaoDados { Descricao = "SETOR UM", Supervisor = "ANA SUPERVISORA", Gerencia = "BIA GERENTE", Diretoria = "CIDA DIRETORA" },
+            new SecaoDados { Descricao = "SETOR DOIS", Supervisor = "DEBORA SUPERVISORA", Gerencia = "BIA GERENTE", Diretoria = "CIDA DIRETORA" },
+        },
+        Lancamentos =
+        {
+            new LancamentoDados { Chapa = "000101", Nome = "PAULO", Funcao = "F", Secao = "SETOR UM", Data = new DateOnly(2026, 8, 20), Minutos = 60 },
+            new LancamentoDados { Chapa = "000202", Nome = "TATI", Funcao = "F", Secao = "SETOR DOIS", Data = new DateOnly(2026, 8, 21), Minutos = 45 },
+        }
+    };
+
+    private static async Task<Host> CriarAsync(Action<FakeLdapLogin>? configFake = null, Action<FakeAdSearch>? configAd = null)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "he-admin-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var cs = "Data Source=" + Path.Combine(dir, "admin.db") + ";Foreign Keys=True";
+
+        var ldap = new FakeLdapLogin(true, ehAuditor: true);
+        configFake?.Invoke(ldap);
+        var ad = new FakeAdSearch();
+        configAd?.Invoke(ad);
+
+        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.ConfigureServices(svc =>
+            {
+                svc.AddScoped(_ =>
+                {
+                    var ob = new DbContextOptionsBuilder<AppDbContext>();
+                    ob.UseSqlite(cs);
+                    return ob.Options;
+                });
+                svc.AddSingleton(ldap);
+                svc.AddSingleton<ILdapLogin>(ldap);
+                svc.AddSingleton<IAuditoriaRevalidador>(ldap);
+                svc.AddSingleton<IAdSearch>(ad);
+            });
+        });
+
+        return new Host(factory, ldap, ad, dir);
+    }
+
+    private static async Task SeedCompetenciaAsync(WebApplicationFactory<Program> factory, CompetenciaDados dados)
+    {
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+        await store.SubstituirCompetenciaAsync(dados, "admin");
+    }
+
+    private static async Task SeedVinculoAsync(WebApplicationFactory<Program> factory, string sid, string sam, string norm)
+    {
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+        await store.VincularAsync(sid, sam, "Usuário Teste", norm, "admin");
+    }
+
+    private static JsonDocument Json(string body) => JsonDocument.Parse(body);
+
+    private sealed class Host : IDisposable
+    {
+        public WebApplicationFactory<Program> Factory;
+        public FakeLdapLogin Ldap;
+        public FakeAdSearch Ad;
+        private readonly string _dir;
+
+        public Host(WebApplicationFactory<Program> factory, FakeLdapLogin ldap, FakeAdSearch ad, string dir)
+        {
+            Factory = factory;
+            Ldap = ldap;
+            Ad = ad;
+            _dir = dir;
+        }
+
+        public void Dispose()
+        {
+            Factory.Dispose();
+            try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    private sealed class Cliente : IDisposable
+    {
+        private const string Origin = "http://localhost";
+        private readonly HttpClient _http;
+        private readonly Dictionary<string, string> _cookies = new(StringComparer.OrdinalIgnoreCase);
+        private string? _xsrf;
+
+        public Cliente(WebApplicationFactory<Program> factory)
+            => _http = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        public void Dispose() => _http.Dispose();
+
+        public async Task<HttpResponseMessage> GetAsync(string url)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            Anexar(req);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            return r;
+        }
+
+        public async Task<HttpResponseMessage> PostJsonAsync(string url, object corpo)
+        {
+            await GarantirXsrfAsync();
+            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(corpo) };
+            Anexar(req);
+            req.Headers.Add("X-XSRF-TOKEN", _xsrf!);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            if (url == "/api/login" && r.StatusCode == HttpStatusCode.OK) _xsrf = null;
+            return r;
+        }
+
+        public async Task<HttpResponseMessage> DeleteAsync(string url)
+        {
+            await GarantirXsrfAsync();
+            using var req = new HttpRequestMessage(HttpMethod.Delete, url);
+            Anexar(req);
+            req.Headers.Add("X-XSRF-TOKEN", _xsrf!);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            return r;
+        }
+
+        public async Task<HttpResponseMessage> ImportarAsync(string url, string nome, string inicio, string fim, byte[] arquivo)
+        {
+            await GarantirXsrfAsync();
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(nome), "nome");
+            form.Add(new StringContent(inicio), "inicio");
+            form.Add(new StringContent(fim), "fim");
+            form.Add(new ByteArrayContent(arquivo), "arquivo", "he.xlsx");
+            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+            Anexar(req);
+            req.Headers.Add("X-XSRF-TOKEN", _xsrf!);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            return r;
+        }
+
+        private async Task GarantirXsrfAsync()
+        {
+            if (_xsrf is not null) return;
+            using var resp = await GetAsync("/api/antiforgery");
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            _xsrf = doc.RootElement.GetProperty("requestToken").GetString();
+        }
+
+        private void Anexar(HttpRequestMessage req)
+        {
+            if (_cookies.Count > 0)
+                req.Headers.Add("Cookie", string.Join("; ", _cookies.Select(k => k.Key + "=" + k.Value)));
+            req.Headers.Add("Origin", Origin);
+        }
+
+        private void Coletar(HttpResponseMessage r)
+        {
+            if (!r.Headers.TryGetValues("Set-Cookie", out var set)) return;
+            foreach (var v in set)
+            {
+                var s = v.Split(';')[0];
+                var i = s.IndexOf('=');
+                if (i <= 0) continue;
+                var nome = s[..i].Trim();
+                var valor = s[(i + 1)..];
+                if (valor.Length == 0) _cookies.Remove(nome);
+                else _cookies[nome] = valor;
+            }
+        }
+    }
+}

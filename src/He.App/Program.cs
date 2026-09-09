@@ -2,6 +2,7 @@ using System.Net;
 using He.App.Api;
 using He.App.Data;
 using He.App.Identity;
+using He.App.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -90,6 +91,8 @@ builder.Services.AddSingleton<PragmaConnectionInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlite(connStr).AddInterceptors(sp.GetRequiredService<PragmaConnectionInterceptor>()));
 builder.Services.AddScoped<HeStore>();
+builder.Services.AddScoped<ImportacaoService>();
+builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 
 var knownProxy = builder.Configuration["ForwardedHeaders:KnownProxy"];
@@ -156,6 +159,7 @@ app.UseAuthorization();
 
 AuthEndpoints.Map(app);
 PainelEndpoints.Map(app);
+AdminEndpoints.Map(app);
 app.MapFallbackToFile("painel.html");
 
 app.Run();
