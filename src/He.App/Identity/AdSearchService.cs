@@ -2,13 +2,10 @@ using System.Collections.Generic;
 using System.DirectoryServices.Protocols;
 using System.Linq;
 using System.Net;
-using System.Runtime.Versioning;
-using System.Security.Principal;
 using Microsoft.Extensions.Configuration;
 
 namespace He.App.Identity;
 
-[SupportedOSPlatform("windows")]
 public sealed class AdSearchService : IAdSearch
 {
     private readonly IConfiguration _cfg;
@@ -88,6 +85,6 @@ public sealed class AdSearchService : IAdSearch
         if (!e.Attributes.Contains("objectSid")) return null;
         var a = e.Attributes["objectSid"];
         if (a is null || a.Count == 0 || a[0] is not byte[] bytes) return null;
-        return new SecurityIdentifier(bytes, 0).Value;
+        return SidConverter.SddlDeSid(bytes);
     }
 }

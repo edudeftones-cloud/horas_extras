@@ -1,8 +1,6 @@
-using System.Runtime.Versioning;
 using He.App.Identity;
 using Xunit;
 
-[SupportedOSPlatform("windows")]
 public class LdapLoginTests
 {
     [Theory]
