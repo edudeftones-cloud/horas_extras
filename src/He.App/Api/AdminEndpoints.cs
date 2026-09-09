@@ -316,7 +316,7 @@ public static class AdminEndpoints
                 return Results.Json(new { erro = "Backup exige banco em arquivo (VACUUM INTO não funciona em :memory:)." },
                     statusCode: 500);
 
-            var destino = Path.Combine(dir, $"he_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.db");
+            var destino = Path.Combine(dir, $"he_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.db");
             // VACUUM INTO não aceita parâmetro vinculado; o caminho é sanitizado dobrando
             // aspas simples (única injeção possível num literal SQLite entre aspas).
 #pragma warning disable EF1002
@@ -331,7 +331,7 @@ public static class AdminEndpoints
                 Detalhe = destino
             });
 
-            return Results.File(File.OpenRead(destino), "application/octet-stream", Path.GetFileName(destino));
+            return Results.File(destino, "application/octet-stream", Path.GetFileName(destino));
         });
     }
 

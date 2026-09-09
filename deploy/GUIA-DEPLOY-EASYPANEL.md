@@ -69,7 +69,7 @@ truststore do sistema no contêiner. Sem a confiança correta o login não funci
 - **Mecanismo agendado (recomendado):** snapshot do volume `he-data` no próprio EasyPanel
   (cópia consistente do SQLite WAL) — agendar diariamente.
 - O endpoint `GET /api/admin/backup` gera um snapshot íntegro via `VACUUM INTO` em
-  `/data/backups/he_<data>_<hash>.db` e baixa o arquivo. Ele exige sessão de **auditor**
+  `/data/backups/he_<timestamp>_<guid>.db` e baixa o arquivo. Ele exige sessão de **auditor**
   (cookie + o endpoint é da área admin); não há automação com credencial de serviço, então o
   uso típico é disparo manual por auditor ou a partir da UI/ferramenta que já possua sessão.
 - **Retenção (LGPD):** definir política (ex.: manter N dias) e um job que apague backups
