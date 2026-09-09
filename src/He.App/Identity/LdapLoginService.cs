@@ -140,7 +140,7 @@ public sealed class LdapLoginService : ILdapLogin, IAuditoriaRevalidador
     }
 
     // "CHS\Auditores_HE" | "CN=Auditores_HE,OU=...,DC=..." | "Auditores_HE" → CN
-    private static string CnDoGrupo(string config)
+    internal static string CnDoGrupo(string config)
     {
         var nome = config;
         var b = nome.LastIndexOf('\\');

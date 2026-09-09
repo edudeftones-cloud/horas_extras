@@ -12,3 +12,5 @@ Painel_Horas_Extras_*.html
 !docs/superpowers/plans/*.md
 backups/
 .superpowers/
+dev-keys/
+keys/
