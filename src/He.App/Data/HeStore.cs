@@ -46,10 +46,14 @@ public sealed class HeStore(AppDbContext db)
         }
         else
         {
-            // refresh preserva o Id (auditoria/lançamentos antigos de fora da competência intactos)
+            // refresh preserva o Id (auditoria/lançamentos antigos de fora da competência intactos).
+            // Desativa as demais ANTES de ativar o alvo: o índice único parcial Ativa=1 é checado por
+            // statement, então ativar primeiro + desativar no mesmo SaveChanges pode violá-lo
+            // dependendo da ordem dos UPDATEs emitidos pelo EF.
             id = ex.Id;
+            foreach (var c in existentes) if (c.Id != id && c.Ativa) c.Ativa = false;
+            await db.SaveChangesAsync();
             ex.PeriodoFim = d.PeriodoFim; ex.ImportadaEm = DateTime.UtcNow; ex.UsuarioImportacao = usuario; ex.Ativa = true;
-            foreach (var c in existentes) if (c.Id != id) c.Ativa = false;
             await db.SaveChangesAsync();
         }
 
