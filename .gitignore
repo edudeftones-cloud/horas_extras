@@ -1,0 +1,14 @@
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+*.db
+*.db-wal
+*.db-shm
+*.xlsx
+Painel_Horas_Extras_*.html
+!docs/superpowers/specs/*.md
+!docs/superpowers/plans/*.md
+backups/
+.superpowers/
