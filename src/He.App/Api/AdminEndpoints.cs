@@ -7,6 +7,7 @@ using He.App.Identity;
 using He.App.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace He.App.Api;
 
@@ -14,6 +15,14 @@ public sealed record VincularDto(string Sid, string Sam, string DisplayName, str
 
 public static class AdminEndpoints
 {
+    private static readonly TimeSpan JanelaAdSearch = TimeSpan.FromMinutes(1);
+
+    // Janela deslizante de 1 min por auditor para a busca AD (rate-limit).
+    private sealed class JanelaContador
+    {
+        public DateTime Inicio { get; set; }
+        public int Contagem { get; set; }
+    }
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/competencias", async (HeStore store, HttpContext ctx) =>
@@ -67,42 +76,49 @@ public static class AdminEndpoints
             return Results.Ok(new { competenciaId = comp.Id, pessoas });
         });
 
-        admin.MapGet("/ad/search", async (string? q, HttpContext ctx, IAdSearch ad, HeStore store, ICurrentUser cu) =>
-        {
-            ctx.Response.Headers.CacheControl = "no-store";
-            var termo = q?.Trim() ?? "";
-            if (termo.Length < 3)
-                return Results.Json(new { erro = "Busca exige ao menos 3 caracteres." }, statusCode: 400);
+        admin.MapGet("/ad/search", async (string? q, HttpContext ctx, IAdSearch ad, HeStore store,
+                ICurrentUser cu, IMemoryCache cache, IConfiguration cfg) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+                var termo = q?.Trim() ?? "";
+                if (termo.Length < 3)
+                    return Results.Json(new { erro = "Busca exige ao menos 3 caracteres." }, statusCode: 400);
 
-            var ok = true;
-            List<AdCandidato> resultados;
-            try
-            {
-                resultados = await ad.BuscarAsync(termo);
-            }
-            catch
-            {
-                ok = false;
-                resultados = new List<AdCandidato>();
-            }
+                // Rate-limit por auditor (busca LDAP é custosa; spec §8/§12). Máximo configurável
+                // Auth:AdSearch:MaxPerMinute (default 30) numa janela deslizante de 1 minuto.
+                var max = cfg.GetValue("Auth:AdSearch:MaxPerMinute", 30);
+                if (max > 0 && AdSearchEstourou(cache, cu.Sam, max))
+                    return Results.StatusCode(429);
 
-            await store.GravarAuditoriaAsync(new AuditoriaAdmin
-            {
-                Utc = DateTime.UtcNow,
-                SamAccountName = cu.Sam,
-                Acao = "busca-ad",
-                Detalhe = ok ? $"q={termo}; resultados={resultados.Count}" : $"q={termo}; falha"
+                var ok = true;
+                List<AdCandidato> resultados;
+                try
+                {
+                    resultados = await ad.BuscarAsync(termo);
+                }
+                catch
+                {
+                    ok = false;
+                    resultados = new List<AdCandidato>();
+                }
+
+                await store.GravarAuditoriaAsync(new AuditoriaAdmin
+                {
+                    Utc = DateTime.UtcNow,
+                    SamAccountName = cu.Sam,
+                    Acao = "busca-ad",
+                    Detalhe = ok ? $"q={termo}; resultados={resultados.Count}" : $"q={termo}; falha"
+                });
+
+                if (!ok)
+                    return Results.Json(new { erro = "Falha na busca ao AD." }, statusCode: 503);
+
+                return Results.Ok(new
+                {
+                    q = termo,
+                    resultados = resultados.Select(r => new { r.Sid, r.Sam, r.DisplayName })
+                });
             });
-
-            if (!ok)
-                return Results.Json(new { erro = "Falha na busca ao AD." }, statusCode: 503);
-
-            return Results.Ok(new
-            {
-                q = termo,
-                resultados = resultados.Select(r => new { r.Sid, r.Sam, r.DisplayName })
-            });
-        });
 
         admin.MapPost("/import", async (HttpContext ctx, IAntiforgery af,
                 ImportacaoService imp, ICurrentUser cu) =>
@@ -293,6 +309,24 @@ public static class AdminEndpoints
                     DateTimeStyles.None, out data)
                 || DateOnly.TryParseExact(s, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"),
                     DateTimeStyles.None, out data));
+    }
+
+    // Retorna true quando o auditor já atingiu Auth:AdSearch:MaxPerMinute na janela deslizante
+    // de 1 min; incrementa o contador caso contrário (mesmo padrão de cache do /api/audit).
+    private static bool AdSearchEstourou(IMemoryCache cache, string sam, int max)
+    {
+        var chave = "adsearch:" + sam;
+        var agora = DateTime.UtcNow;
+        if (!cache.TryGetValue(chave, out JanelaContador? janela) || janela is null
+            || agora - janela.Inicio >= JanelaAdSearch)
+            janela = new JanelaContador { Inicio = agora, Contagem = 0 };
+
+        if (janela.Contagem >= max)
+            return true;
+
+        janela.Contagem++;
+        cache.Set(chave, janela, JanelaAdSearch + TimeSpan.FromSeconds(5));
+        return false;
     }
 
     private static byte[] XlsxDe(RelatorioDto rel)

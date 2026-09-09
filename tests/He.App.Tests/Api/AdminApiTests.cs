@@ -79,19 +79,23 @@ public class AdminApiTests
     }
 
     [Fact]
-    public async Task Relatorio_status_acessou_nao_acessou_e_sem_vinculo_ad()
+    public async Task Relatorio_status_tentativas_sem_sucesso_e_ordenacao()
     {
         using var host = await CriarAsync();
         await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
         await SeedVinculoAsync(host.Factory, "S-1-5-21-x-3001", "ana.painel", "ANA SUPERVISORA");
         await SeedVinculoAsync(host.Factory, "S-1-5-21-x-3002", "deb.painel", "DEBORA SUPERVISORA");
+        // BIA vinculada e sem eventos: também "Não acessou", mas com 0 tentativas.
+        await SeedVinculoAsync(host.Factory, "S-1-5-21-x-3003", "bia.painel", "BIA GERENTE");
 
         using var scope = host.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var compId = (await db.Competencias.AsNoTracking().SingleAsync(c => c.Nome == "Setembro/2026")).Id;
         var t0 = DateTime.UtcNow;
         db.EventosAcesso.AddRange(
-            new EventoAcesso { Utc = t0, SamAccountName = "ana.painel", DisplayName = "Ana", Tipo = "open", CompetenciaId = compId },
+            // login bem-sucedido (porta de login) NÃO é tentativa; ana acessou sem falha.
+            new EventoAcesso { Utc = t0, SamAccountName = "ana.painel", DisplayName = "Ana", Tipo = "login", Pagina = "login" },
+            new EventoAcesso { Utc = t0.AddSeconds(5), SamAccountName = "ana.painel", DisplayName = "Ana", Tipo = "open", CompetenciaId = compId },
             new EventoAcesso { Utc = t0.AddMinutes(5), SamAccountName = "ana.painel", DisplayName = "Ana", Tipo = "heartbeat", CompetenciaId = compId },
             // tentativa não tem CompetenciaId (porta de login) e NÃO colapsa em acesso.
             new EventoAcesso { Utc = t0.AddMinutes(1), SamAccountName = "deb.painel", DisplayName = "Deb", Tipo = "tentativa", Pagina = "login" });
@@ -113,15 +117,25 @@ public class AdminApiTests
         Assert.Equal("ana.painel", ana.GetProperty("vinculo").GetString());
         Assert.True(ana.GetProperty("sessoes").GetInt32() >= 1);
         Assert.Equal(60, ana.GetProperty("extrasMinutosNaArea").GetInt32());
+        // Acesso sem falha ⇒ coluna de tentativas = 0 (login bem-sucedido não é tentativa).
+        Assert.Equal(0, ana.GetProperty("tentativas").GetInt32());
 
         var deb = linhas.Single(l => l.GetProperty("normNome").GetString() == "DEBORA SUPERVISORA");
         Assert.Equal("Não acessou", deb.GetProperty("status").GetString());
         Assert.Equal(1, deb.GetProperty("tentativas").GetInt32());
         Assert.Equal(0, deb.GetProperty("sessoes").GetInt32());
 
+        // Dentro de "Não acessou", quem tentou (falhou) vem antes de quem nunca tentou.
         var bia = linhas.Single(l => l.GetProperty("normNome").GetString() == "BIA GERENTE");
-        Assert.Equal("Sem vínculo AD", bia.GetProperty("status").GetString());
-        Assert.Equal(JsonValueKind.Null, bia.GetProperty("vinculo").ValueKind);
+        Assert.Equal("Não acessou", bia.GetProperty("status").GetString());
+        Assert.Equal(0, bia.GetProperty("tentativas").GetInt32());
+        var idxDeb = linhas.IndexOf(deb);
+        var idxBia = linhas.IndexOf(bia);
+        Assert.True(idxDeb < idxBia, $"esperado DEBORA antes de BIA; ordens {idxDeb} e {idxBia}");
+
+        var cida = linhas.Single(l => l.GetProperty("normNome").GetString() == "CIDA DIRETORA");
+        Assert.Equal("Sem vínculo AD", cida.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, cida.GetProperty("vinculo").ValueKind);
 
         // Não acessou (e tentativas) vêm primeiro que Acessou/Sem vínculo na listagem.
         var statuses = linhas.Select(l => l.GetProperty("status").GetString()).ToList();
@@ -189,6 +203,24 @@ public class AdminApiTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.True(await db.AuditoriaAdmin.AsNoTracking()
             .AnyAsync(a => a.Acao == "busca-ad" && a.Detalhe!.Contains("q=edu") && a.Detalhe.Contains("resultados=2")));
+    }
+
+    [Fact]
+    public async Task Ad_search_rate_limit_429_quando_excede_max_por_minuto()
+    {
+        using var host = await CriarAsync(configAd: a =>
+        {
+            a.Resultados.Add(new AdCandidato("S-1-5-21-x-77", "eduardo", "Eduardo G"));
+        }, config: new Dictionary<string, string?> { ["Auth:AdSearch:MaxPerMinute"] = "1" });
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var primeira = await c.GetAsync("/api/admin/ad/search?q=edu");
+        Assert.Equal(200, (int)primeira.StatusCode);
+
+        // Segunda chamada no mesmo minuto excede MaxPerMinute=1 ⇒ 429.
+        var segunda = await c.GetAsync("/api/admin/ad/search?q=edu");
+        Assert.Equal(429, (int)segunda.StatusCode);
     }
 
     [Fact]
@@ -265,7 +297,8 @@ public class AdminApiTests
         }
     };
 
-    private static async Task<Host> CriarAsync(Action<FakeLdapLogin>? configFake = null, Action<FakeAdSearch>? configAd = null)
+    private static async Task<Host> CriarAsync(Action<FakeLdapLogin>? configFake = null, Action<FakeAdSearch>? configAd = null,
+        IDictionary<string, string?>? config = null)
     {
         var dir = Path.Combine(Path.GetTempPath(), "he-admin-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -279,6 +312,9 @@ public class AdminApiTests
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Production");
+            if (config is not null)
+                foreach (var kv in config)
+                    b.UseSetting(kv.Key, kv.Value);
             b.ConfigureServices(svc =>
             {
                 svc.AddScoped(_ =>

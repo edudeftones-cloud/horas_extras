@@ -105,6 +105,22 @@ public class HeStoreTests : IAsyncLifetime
         Assert.Equal(1, await _db.Competencias.CountAsync(c => c.Ativa));
     }
 
+    [Fact]
+    public async Task EventosLoginDesde_conta_so_tentativas_sem_sucesso()
+    {
+        var corte = DateTime.UtcNow.AddMinutes(-10);
+        await _s.GravarEventoAsync(new EventoAcesso { Utc = corte.AddMinutes(1), SamAccountName = "edu", DisplayName = "Edu", Tipo = "tentativa", Pagina = "login" });
+        // Login bem-sucedido NÃO é tentativa (spec §9): não pode inflar a coluna "tentativas".
+        await _s.GravarEventoAsync(new EventoAcesso { Utc = corte.AddMinutes(2), SamAccountName = "edu", DisplayName = "Edu", Tipo = "login", Pagina = "login" });
+        await _s.GravarEventoAsync(new EventoAcesso { Utc = corte.AddMinutes(3), SamAccountName = "ana", DisplayName = "Ana", Tipo = "open" });
+
+        var res = await _s.EventosLoginDesdeAsync(corte);
+
+        var ev = Assert.Single(res);
+        Assert.Equal("tentativa", ev.Tipo);
+        Assert.Equal("edu", ev.SamAccountName);
+    }
+
     private static CompetenciaDados Nova(string nome, DateOnly ini, DateOnly fim, string chapa)
     {
         return new CompetenciaDados

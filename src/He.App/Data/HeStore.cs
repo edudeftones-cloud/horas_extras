@@ -91,11 +91,12 @@ public sealed class HeStore(AppDbContext db)
     public Task<List<Vinculo>> ListarVinculosAsync()
         => db.Vinculos.OrderBy(v => v.NormNome).ToListAsync();
 
-    // Eventos da porta de login (tipo login/tentativa) a partir de um instante: não têm
-    // CompetenciaId (acontecem antes do painel); alimentam a coluna "tentativas" do relatório.
+    // Eventos de tentativa de login SEM sucesso (tipo "tentativa") a partir de um instante:
+    // não têm CompetenciaId (acontecem antes do painel); alimentam a coluna "tentativas"
+    // (= tentativas sem sucesso) do relatório. "login" bem-sucedido NÃO é tentativa (spec §9).
     public Task<List<EventoAcesso>> EventosLoginDesdeAsync(DateTime utc)
         => db.EventosAcesso
-            .Where(e => e.Utc >= utc && (e.Tipo == "login" || e.Tipo == "tentativa"))
+            .Where(e => e.Utc >= utc && e.Tipo == "tentativa")
             .OrderBy(e => e.Utc)
             .ToListAsync();
 }
