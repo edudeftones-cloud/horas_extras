@@ -46,12 +46,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         // fica num claim do ticket; IssuedUtc serve de fallback p/ sessões antigas.
         o.Events.OnValidatePrincipal = async ctx =>
         {
-            DateTimeOffset emitido = ctx.Properties?.IssuedUtc ?? DateTimeOffset.MinValue;
-            var carimbo = ctx.Principal?.FindFirst("he:autenticadoEm")?.Value;
-            if (carimbo is not null && DateTimeOffset.TryParse(carimbo, out var carimbado))
-                emitido = carimbado;
-
-            if (DateTimeOffset.UtcNow - emitido > TimeSpan.FromHours(8))
+            // Sessões antigas (sem o claim) caem no IssuedUtc; sem nenhum carimbo a
+            // função pura trata como expirado (fail-closed).
+            var emitidoO = ctx.Principal?.FindFirst("he:autenticadoEm")?.Value
+                           ?? ctx.Properties?.IssuedUtc?.ToString("O");
+            if (Expirada(emitidoO, DateTimeOffset.UtcNow))
             {
                 ctx.RejectPrincipal();
                 await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -161,4 +160,14 @@ app.MapFallbackToFile("painel.html");
 
 app.Run();
 
-public partial class Program { }
+public partial class Program
+{
+    // Teto absoluto de 8h da sessão autenticada. Função pura testada em ProgramTests:
+    // carimbo ausente/inválido ⇒ expirado (fail-closed).
+    internal static bool Expirada(string? emitidoO, DateTimeOffset agora)
+    {
+        if (!DateTimeOffset.TryParse(emitidoO, out var emitido))
+            return true;
+        return agora - emitido > TimeSpan.FromHours(8);
+    }
+}

@@ -31,7 +31,9 @@ public class PainelApiTests
         var login = await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" });
         Assert.Equal(200, (int)login.StatusCode);
         Assert.True(login.Headers.TryGetValues("Set-Cookie", out var cookies));
-        Assert.Contains(cookies, v => v.Contains("he.sessao=", StringComparison.Ordinal));
+        var cookie = cookies.First(v => v.Contains("he.sessao=", StringComparison.Ordinal));
+        Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
 
         var me = await c.GetAsync("/api/me");
         Assert.Equal(200, (int)me.StatusCode);
@@ -233,6 +235,33 @@ public class PainelApiTests
     }
 
     [Fact]
+    public async Task Audit_sem_token_antiforgery_valido_400()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" });
+
+        var semToken = await c.PostCruAsync("/api/audit", new { tipo = "heartbeat" }, Cliente.Origin, null);
+        Assert.Equal(400, (int)semToken.StatusCode);
+
+        var tokenInvalido = await c.PostCruAsync("/api/audit", new { tipo = "heartbeat" }, Cliente.Origin, "token-lixo");
+        Assert.Equal(400, (int)tokenInvalido.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    [InlineData("http://outra.origem")]
+    public async Task Escrita_com_origin_ausente_null_ou_cruzada_403(string? origin)
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+
+        var r = await c.PostCruAsync("/api/audit", new { tipo = "heartbeat" }, origin, null);
+        Assert.Equal(403, (int)r.StatusCode);
+    }
+
+    [Fact]
     public async Task Em_production_o_di_resolve_LdapLoginService()
     {
         // Em Production o fake de dev (DevLdapLogin) nunca é registrado: o DI resolve o real.
@@ -348,7 +377,7 @@ public class PainelApiTests
 
     private sealed class Cliente : IDisposable
     {
-        private const string Origin = "http://localhost";
+        internal const string Origin = "http://localhost";
         private readonly HttpClient _http;
         private readonly Dictionary<string, string> _cookies = new(StringComparer.OrdinalIgnoreCase);
         private string? _xsrf;
@@ -357,6 +386,22 @@ public class PainelApiTests
             => _http = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
         public void Dispose() => _http.Dispose();
+
+        // POST cru sem renovação de XSRF: permite forjar/omitir token e Origin nos
+        // testes negativos de antiforgery/origem estrita.
+        public async Task<HttpResponseMessage> PostCruAsync(string url, object corpo, string? origin, string? xsrf)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(corpo) };
+            if (_cookies.Count > 0)
+                req.Headers.Add("Cookie", string.Join("; ", _cookies.Select(k => k.Key + "=" + k.Value)));
+            if (origin is not null)
+                req.Headers.Add("Origin", origin);
+            if (xsrf is not null)
+                req.Headers.Add("X-XSRF-TOKEN", xsrf);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            return r;
+        }
 
         public async Task<HttpResponseMessage> GetAsync(string url)
         {

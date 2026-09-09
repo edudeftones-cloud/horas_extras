@@ -26,9 +26,11 @@ public sealed class PragmaConnectionInterceptor : DbConnectionInterceptor
     {
         if (connection is not SqliteConnection sqlite) return;
         using var cmd = sqlite.CreateCommand();
+        // busy_timeout ANTES de journal_mode=WAL: a 1ª transição p/ WAL pode disputar
+        // lock com outra conexão; sem o timeout setado antes, ela falha com SQLITE_BUSY.
         cmd.CommandText = """
-            PRAGMA journal_mode=WAL;
             PRAGMA busy_timeout=5000;
+            PRAGMA journal_mode=WAL;
             PRAGMA synchronous=NORMAL;
             PRAGMA foreign_keys=ON;
             """;
