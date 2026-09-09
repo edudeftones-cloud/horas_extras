@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Administração · Horas Extras</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../painel.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header>
+  <div class="hd-top">
+    <div>
+      <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
+      <h1>Administração</h1>
+      <div class="hd-period">Importação de competências, vínculo de gestores e relatório de acessos.</div>
+    </div>
+    <div id="me" style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;color:#fff"></div>
+  </div>
+  <nav class="adm-nav">
+    <a data-pag="index" class="on" href="index.html">Visão geral</a>
+    <a data-pag="import" href="import.html">Importar</a>
+    <a data-pag="gestores" href="gestores.html">Gestores</a>
+    <a data-pag="relatorio" href="relatorio.html">Relatório</a>
+    <a class="right" href="../painel.html">← Voltar ao painel</a>
+  </nav>
+</header>
+
+<main>
+  <div class="crumb">Área restrita à <b>auditoria</b> · Gestão de Pessoas</div>
+  <div class="adm-grid">
+    <a class="acard" href="import.html">
+      <h3>Importar competência <span class="tag">1</span></h3>
+      <p>Anexe a planilha .xlsx de horas extras para criar uma nova competência, que passa a ser a ativa do painel.</p>
+      <span class="go">Abrir importação →</span>
+    </a>
+    <a class="acard" href="gestores.html">
+      <h3>Vínculo de gestores <span class="tag">2</span></h3>
+      <p>Associe cada pessoa-líder ao usuário correspondente no diretório (AD) para atribuir sessões e acessos.</p>
+      <span class="go">Gerenciar vínculos →</span>
+    </a>
+    <a class="acard" href="relatorio.html">
+      <h3>Relatório de acessos <span class="tag">3</span></h3>
+      <p>Confira quem acessou o painel na competência, quem ainda não acessou e quem está sem vínculo. Exporte .xlsx ou CSV.</p>
+      <span class="go">Abrir relatório →</span>
+    </a>
+  </div>
+</main>
+
+<footer>Acesso restrito à auditoria · Horas Extras</footer>
+<script src="admin.js"></script>
+<script>
+  iniciar('index').catch(() => {});
+</script>
+</body>
+</html>

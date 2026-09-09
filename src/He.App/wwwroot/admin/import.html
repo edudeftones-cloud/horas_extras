@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Importar competência · Horas Extras (Admin)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../painel.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header>
+  <div class="hd-top">
+    <div>
+      <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
+      <h1>Importar competência</h1>
+      <div class="hd-period">Anexe a planilha .xlsx para criar uma nova competência de apuração.</div>
+    </div>
+    <div id="me" style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;color:#fff"></div>
+  </div>
+  <nav class="adm-nav">
+    <a data-pag="index" href="index.html">Visão geral</a>
+    <a data-pag="import" class="on" href="import.html">Importar</a>
+    <a data-pag="gestores" href="gestores.html">Gestores</a>
+    <a data-pag="relatorio" href="relatorio.html">Relatório</a>
+    <a class="right" href="../painel.html">← Voltar ao painel</a>
+  </nav>
+</header>
+
+<main>
+  <div id="erro" class="aviso" hidden></div>
+
+  <form id="frm" class="form" novalidate>
+    <div class="frm-grid">
+      <div class="field full">
+        <label for="nome">Nome da competência</label>
+        <input id="nome" name="nome" type="text" required placeholder="Ex.: Setembro/2026" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="inicio">Início do período</label>
+        <input id="inicio" name="inicio" type="date" required>
+      </div>
+      <div class="field">
+        <label for="fim">Fim do período</label>
+        <input id="fim" name="fim" type="date" required>
+      </div>
+      <div class="field full">
+        <label for="arquivo">Planilha (.xlsx)</label>
+        <input id="arquivo" name="arquivo" type="file" accept=".xlsx" required>
+      </div>
+    </div>
+    <div class="frm-actions">
+      <span class="hint-form">A competência importada passa a ser a competência ativa do painel.</span>
+      <button id="btn" class="btn primary" type="submit">Importar</button>
+    </div>
+  </form>
+
+  <section id="res" class="result" hidden></section>
+</main>
+
+<footer>Acesso restrito à auditoria · Horas Extras</footer>
+<script src="admin.js"></script>
+<script>
+  const frm = $('frm'), btn = $('btn'), erro = $('erro'), res = $('res');
+
+  function itens(lista, cls) {
+    if (!lista || !lista.length) return '<div class="off">Nenhum item.</div>';
+    const itens = lista.length <= 25 ? lista : lista.slice(0, 25);
+    return '<ul>' + itens.map(x => '<li class="' + (cls || '') + '">' + esc(x) + '</li>').join('')
+      + (lista.length > 25 ? '<li class="' + (cls || '') + '">… e mais ' + (lista.length - 25).toLocaleString('pt-BR') + ' item(ns).</li>' : '')
+      + '</ul>';
+  }
+
+  function renderRes(r) {
+    res.innerHTML =
+      '<div class="sgrid">' +
+        '<div class="stat good"><div class="lbl">Seções</div><div class="val">' + (r.secoes || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat' + ((r.erros || []).length ? ' bad' : '') + '"><div class="lbl">Erros</div><div class="val">' + (r.erros || []).length.toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat' + ((r.avisos || []).length ? ' warn' : '') + '"><div class="lbl">Avisos</div><div class="val">' + (r.avisos || []).length.toLocaleString('pt-BR') + '</div></div>' +
+      '</div>' +
+      '<div class="bgrid">' +
+        '<div class="blist"><h4>Erros <span class="tag">linhas desprezadas</span></h4>' + itens(r.erros, 'bad') + '</div>' +
+        '<div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div>' +
+      '</div>' +
+      '<div class="bgrid">' +
+        '<div class="blist"><h4>Órfãos <span class="tag">pessoas sem seção casada</span></h4>' + itens(r.orfaos) + '</div>' +
+        '<div class="blist"><h4>Resultado</h4><div class="off">Competência importada com ' +
+          (r.secoes || 0).toLocaleString('pt-BR') + ' seções e ' + (r.lancamentos || 0).toLocaleString('pt-BR') +
+          ' lançamentos. Confira o <a href="relatorio.html" style="color:var(--teal);font-weight:600">relatório de acessos</a>.</div></div>' +
+      '</div>';
+    res.hidden = false;
+    res.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  frm.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    aviso(erro, '', '');
+    const nome = $('nome').value.trim();
+    const inicio = $('inicio').value, fim = $('fim').value;
+    const arq = $('arquivo').files[0];
+    if (!nome || !inicio || !fim || !arq) { aviso(erro, 'Preencha todos os campos e anexe o arquivo .xlsx.', 'err'); return; }
+    if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
+
+    btn.disabled = true; btn.textContent = 'Importando…';
+    const fd = new FormData();
+    fd.append('arquivo', arq);
+    fd.append('nome', nome);
+    fd.append('inicio', inicio);
+    fd.append('fim', fim);
+    try {
+      const r = await api('/api/admin/import', { method: 'POST', body: fd });
+      renderRes(r);
+      toast('Importação concluída com sucesso.', 'ok');
+    } catch (e) {
+      aviso(erro, msgDe(e) || 'Falha na importação. Verifique a estrutura da planilha e tente novamente.', 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Importar';
+    }
+  });
+
+  iniciar('import').catch(() => {});
+</script>
+</body>
+</html>
