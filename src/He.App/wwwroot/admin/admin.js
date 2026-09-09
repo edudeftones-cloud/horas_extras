@@ -27,8 +27,7 @@ const msgDe = (e) => {
 };
 
 async function api(url, opt = {}) {
-  const headers = { 'X-XSRF-TOKEN': await getToken(), ...(opt.headers || {}) };
-  const r = await fetch(url, { credentials: 'same-origin', headers, ...opt });
+  const r = await fetch(url, { credentials: 'same-origin', ...opt, headers: { 'X-XSRF-TOKEN': await getToken(), ...(opt.headers || {}) } });
   if (r.status === 401) { location.href = '../login.html'; throw new HttpError(401, null); }
   if (r.status === 403) { location.href = '../sem-acesso.html'; throw new HttpError(403, null); }
   const body = r.status === 204 ? null : await json(r);

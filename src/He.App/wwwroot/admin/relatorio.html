@@ -105,7 +105,7 @@
     const acessou = linhas.filter(l => l.status === 'Acessou').length;
     const nao = linhas.filter(l => l.status === 'Não acessou').length;
     const sem = linhas.filter(l => l.status !== 'Acessou' && l.status !== 'Não acessou').length;
-    $('tcount').textContent = linhas.length.toLocaleString('pt-BR') + ' gestores · '
+    $('tcount').innerHTML = linhas.length.toLocaleString('pt-BR') + ' gestores · '
       + '<span class="st ok">' + acessou + ' acessaram</span> '
       + '<span class="st na">' + nao + ' não acessaram</span> '
       + '<span class="st off">' + sem + ' sem vínculo</span>';
