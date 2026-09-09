@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Acesso não liberado · Horas Extras</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="painel.css">
+<style>
+  body{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,#0A3B46 0%,#0D4F5E 55%,#0E5E6F 100%)}
+  .auth{width:100%;max-width:400px;text-align:center}
+  .auth .brand{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;color:#fff}
+  .auth .eyebrow{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:#9CC8D1;font-weight:600;margin-bottom:16px}
+  .card2{background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);padding:26px 28px;border:1px solid var(--line);text-align:left}
+  .card2 h1{font-size:1.05rem;font-weight:800;letter-spacing:-.01em;margin:0 0 8px}
+  .card2 p{font-size:.86rem;color:var(--ink-2);line-height:1.5;margin-bottom:10px}
+  .card2 .canal{font-size:.82rem;color:var(--ink);background:var(--bar-soft);border-radius:9px;padding:10px 12px;margin-bottom:18px}
+  #btn{width:100%;font:inherit;font-size:.9rem;font-weight:700;color:#fff;background:var(--teal);border:none;border-radius:10px;padding:11px;cursor:pointer}
+  #btn:hover{background:var(--teal-deep)}
+</style>
+</head>
+<body>
+  <div class="auth">
+    <div class="brand">Horas Extras</div>
+    <div class="eyebrow">Gestão de Pessoas · Painel Executivo</div>
+    <div class="card2">
+      <h1>Acesso não liberado</h1>
+      <p>Seu usuário ainda não possui vínculo com uma área para visualizar o painel de horas extras.</p>
+      <div class="canal" id="canal">Para liberar o acesso, procure a área de <b>Gestão de Pessoas</b> (Recursos Humanos).</div>
+      <button id="btn" type="button">Voltar ao login</button>
+    </div>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    (async () => {
+      try {
+        const r = await fetch('/api/me', { credentials: 'same-origin' });
+        if (r.ok) {
+          const me = await r.json();
+          if (me.contatoRh) {
+            $('canal').innerHTML = 'Para liberar o acesso, entre em contato pelo e-mail <b>' + me.contatoRh + '</b>.';
+          }
+        }
+      } catch (e) {}
+    })();
+    $('btn').addEventListener('click', async () => {
+      try {
+        const af = await fetch('/api/antiforgery', { credentials: 'same-origin' });
+        const token = (await af.json()).requestToken;
+        await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': token } });
+      } catch (e) {}
+      location.href = 'login.html';
+    });
+  </script>
+</body>
+</html>

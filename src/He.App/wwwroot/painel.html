@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Horas Extras · Painel Executivo · Setembro/2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="painel.css">
+</head>
+<body>
+<header>
+  <div class="hd-top">
+    <div>
+      <div class="hd-eyebrow">Gestão de Pessoas · Painel Executivo</div>
+      <h1>Horas Extras — Competência <span id="hd-comp">Setembro/2026</span></h1>
+      <div class="hd-period" id="hd-period">Período de apuração: 20/08/2026 a 19/09/2026</div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:10px">
+      <div class="hd-badge" id="hd-total">—</div>
+      <div id="me" style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;color:#fff"></div>
+    </div>
+  </div>
+  <nav role="tablist">
+    <button class="on" data-pg="p1" role="tab">Visão Geral</button>
+    <button data-pg="p2" role="tab">Diretoria &amp; Gerência</button>
+    <button data-pg="p3" role="tab">Colaboradores</button>
+  </nav>
+</header>
+
+<main>
+  <div class="filters">
+    <div class="f"><label for="fDir">Diretoria</label><select id="fDir"></select></div>
+    <div class="f"><label for="fGer">Gerência</label><select id="fGer"></select></div>
+    <div class="f"><label for="fSup">Supervisão</label><select id="fSup"></select></div>
+    <div class="f"><label for="fCol">Colaborador</label><select id="fCol"></select></div>
+    <button id="clear">Limpar filtros</button>
+  </div>
+  <div class="crumb" id="crumb"></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Total de horas extras</div><div class="val mono" id="k1">—</div><div class="sub" id="k1s"></div></div>
+    <div class="kpi"><div class="lbl">Colaboradores com HE</div><div class="val mono" id="k2">—</div><div class="sub" id="k2s"></div></div>
+    <div class="kpi"><div class="lbl">Média por colaborador</div><div class="val mono" id="k3">—</div><div class="sub">horas por colaborador no período</div></div>
+    <div class="kpi alert"><div class="lbl">Dia mais crítico</div><div class="val mono" id="k4">—</div><div class="sub" id="k4s"></div></div>
+  </div>
+
+  <div class="card" id="detCard" style="display:none;margin-bottom:14px">
+    <h3 id="detTitle">Detalhamento por data</h3>
+    <div class="hint" id="detHint">Datas em que o colaborador realizou horas extras</div>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr>
+        <th class="num">#</th>
+        <th>Data</th>
+        <th>Dia da semana</th>
+        <th class="num">Extra executado (HH:MM)</th>
+        <th class="num">Horas extras</th>
+      </tr></thead>
+      <tbody id="detBody"></tbody>
+    </table>
+    </div>
+    <div class="hint" id="detFoot" style="margin-top:12px"></div>
+  </div>
+
+  <!-- PÁGINA 1 -->
+  <section class="page on" id="p1">
+    <div class="grid2">
+      <div class="card"><h3>Ranking das Diretorias</h3><div class="hint">Clique em uma barra para detalhar a diretoria</div><div class="rows" id="rkDir"></div></div>
+      <div class="card"><h3>Ranking das Gerências</h3><div class="hint">Clique para detalhar · barras em laranja concentram acima de 15% do total filtrado</div><div class="rows" id="rkGer"></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Ranking das Supervisões</h3><div class="hint">Top 10 do recorte atual</div><div class="rows" id="rkSup"></div></div>
+      <div class="card"><h3>Top 10 colaboradores</h3><div class="hint">Maiores volumes individuais de horas extras</div><div class="rows" id="rkCol"></div></div>
+    </div>
+    <div class="card"><h3>Evolução diária</h3><div class="hint">Total de horas extras por dia do período</div><div class="trend" id="trend"></div>
+      <div class="legend"><span><i style="background:var(--bar)"></i>Dia útil</span><span><i style="background:var(--amber)"></i>Fim de semana</span></div></div>
+  </section>
+
+  <!-- PÁGINA 2 -->
+  <section class="page" id="p2">
+    <div class="grid2">
+      <div class="card"><h3 id="t2g">Gerências da diretoria</h3><div class="hint">Clique para descer ao nível de supervisão</div><div class="rows" id="d2Ger"></div></div>
+      <div class="card"><h3 id="t2s">Supervisões</h3><div class="hint">Clique para ver os colaboradores da supervisão</div><div class="rows" id="d2Sup"></div></div>
+    </div>
+    <div class="card"><h3>Colaboradores do recorte</h3><div class="hint" id="t2c">Top 15 por horas extras</div><div class="rows" id="d2Col"></div></div>
+  </section>
+
+  <!-- PÁGINA 3 -->
+  <section class="page" id="p3">
+    <div class="card">
+      <div class="tbar">
+        <input id="q" type="search" placeholder="Buscar por nome, chapa, gerência ou supervisão…" aria-label="Buscar colaborador">
+        <span class="tcount" id="tcount"></span>
+      </div>
+      <div class="hint" style="margin:-4px 0 12px">Selecione um colaborador no filtro acima ou clique em uma linha para ver as datas das horas extras.</div>
+      <div style="overflow-x:auto">
+      <table>
+        <thead><tr>
+          <th data-k="rk" class="num">#</th>
+          <th data-k="n">Colaborador</th>
+          <th data-k="d">Diretoria</th>
+          <th data-k="g">Gerência</th>
+          <th data-k="s">Supervisão</th>
+          <th data-k="m" class="num">Horas extras</th>
+          <th data-k="pct" class="num">% do total</th>
+        </tr></thead>
+        <tbody id="tb"></tbody>
+      </table>
+      </div>
+      <div class="pager"><span id="pinfo"></span><button id="prev">‹ Anterior</button><button id="next">Próxima ›</button></div>
+    </div>
+  </section>
+</main>
+<footer>Fonte: dados da competência ativa · Os filtros e o drill down (clique nas barras) atualizam todos os indicadores.</footer>
+
+<script src="painel.js" defer></script>
+</body>
+</html>
