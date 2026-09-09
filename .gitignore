@@ -14,3 +14,7 @@ backups/
 .superpowers/
 dev-keys/
 keys/
+
+.env
+.env.*
+!.env.exemplo
