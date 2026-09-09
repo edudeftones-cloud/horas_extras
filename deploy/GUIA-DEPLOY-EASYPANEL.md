@@ -1,0 +1,91 @@
+# Guia de deploy no EasyPanel — Painel de Horas Extras
+
+Runbook passo a passo (checável) para subir o painel em contêiner Docker no EasyPanel,
+atrás do proxy TLS. Em produção NÃO existe LDAP de desenvolvimento: o login valida contra o
+Active Directory real via LDAPS (636) usando a conta de busca `svc-painel-he`.
+
+Pré-requisitos de infra (spec §15): FQDN/domínio público do app, acesso ao DC `chs.local`
+pela porta 636 a partir do host do contêiner, grupo AD `Auditores_HE`, conta de busca com
+permissão de leitura, contato de RH e política LGPD/retenção validada com o DPO.
+
+---
+
+## 1. Criar o projeto e o volume persistente
+
+- No EasyPanel, criar um projeto a partir deste repositório (usa o `deploy/Dockerfile`) ou
+  enviar a imagem publicada.
+- Criar o volume persistente `he-data` e montá-lo em `/data`.
+- A imagem `aspnet:10` roda como usuário **não-root** (uid 1654). Garanta que `/data` seja
+  gravável por esse uid — se o EasyPanel não permitir definir dono, rode uma vez:
+  `docker run --rm -v he-data:/data alpine chown -R 1654:1654 /data`.
+
+## 2. Configurar domínio e HTTPS (proxy TLS)
+
+- Apontar o FQDN do app (ex.: `he.chs.local`) para o serviço na porta **8080**; o proxy TLS
+  do EasyPanel encerra o HTTPS.
+- `ALLOWED_HOSTS` deve conter exatamente o FQDN (allowlist anti DNS-rebinding; o app rejeita
+  Host fora da lista com 400).
+- **Forwarded headers restritos (importante):** o app NÃO usa `ASPNETCORE_FORWARDEDHEADERS_ENABLED`.
+  Para o Kestrel confiar em `X-Forwarded-Proto`/`X-Forwarded-For` vindo do proxy, defina no
+  `.env` o IP do proxy: `FORWARDED_PROXY_IP=<IP do proxy do EasyPanel>`. O `Program.cs` só
+  liga `UseForwardedHeaders` quando esse valor é um IP válido (anti-spoofing — spec A13). Sem
+  isso, atrás do proxy o cookie pode não ser marcado `Secure`/a origem pode divergir.
+- Habilitar HSTS no proxy, se suportado.
+
+## 3. Preencher o `.env`
+
+Copiar `deploy/.env.exemplo` para `.env` e preencher:
+`LDAP_SERVER`, `LDAP_DOMAIN`, `LDAP_BASEDN`, `LDAP_SEARCH_USER`/`LDAP_SEARCH_PASSWORD`
+(conta de busca `svc-painel-he`), `LDAP_GRUPO_AUDITORES`, `ALLOWED_HOSTS`, `CONTATO_RH`,
+`FORWARDED_PROXY_IP`. **Nunca versionar o `.env`.** Reiniciar o serviço após alterar.
+
+**Certificado LDAPS (CA interna).** Se o DC usa CA interna, o bind TLS falha até o contêiner
+confiar na CA raiz. Montar a CA raiz como volume e instruir o app a confiar, por exemplo
+definindo `SSL_CERT_FILE=/certs/ca-raiz.pem` (aponta para o bundle/CA) ou adicionando a CA ao
+truststore do sistema no contêiner. Sem a confiança correta o login não funciona (fail-closed).
+
+## 4. Verificar a conectividade LDAPS do contêiner
+
+- De dentro do contêiner, testar a porta 636 até o DC (go/no-go antes de abrir aos usuários):
+  `openssl s_client -connect dc01.chs.local:636` (se o contêiner tiver `openssl`) ou
+  equivalente a partir do host.
+- Confirmar que a CA raiz carregada valida o certificado do DC (sem `verify error`).
+
+## 5. Primeira subida — login com conta real
+
+- **Não** usar usuário de desenvolvimento: em `Production` o DI resolve sempre o
+  `LdapLoginService` real (`Auth:DevLdap:Enable` é ignorado fora de Development).
+- Acessar o FQDN e logar com uma **conta AD real e ativa que pertença ao grupo auditor**
+  configurado. Verificar que a home do auditor abre e que a trilha registra o login.
+
+## 6. Importar a planilha da competência e conferir o relatório
+
+- Pela UI admin (`/admin/import.html`), importar o `.xlsx` da competência corrente.
+- Conferir em `/admin/relatorio.html` que as seções/líderes casaram e exportar o relatório
+  `.xlsx` (baixa com as linhas esperadas).
+
+## 7. Backup diário + retenção + teste de restore
+
+- **Mecanismo agendado (recomendado):** snapshot do volume `he-data` no próprio EasyPanel
+  (cópia consistente do SQLite WAL) — agendar diariamente.
+- O endpoint `GET /api/admin/backup` gera um snapshot íntegro via `VACUUM INTO` em
+  `/data/backups/he_<data>_<hash>.db` e baixa o arquivo. Ele exige sessão de **auditor**
+  (cookie + o endpoint é da área admin); não há automação com credencial de serviço, então o
+  uso típico é disparo manual por auditor ou a partir da UI/ferramenta que já possua sessão.
+- **Retenção (LGPD):** definir política (ex.: manter N dias) e um job que apague backups
+  antigos de `/data/backups` (e snapshots antigos no EasyPanel). Dados pessoais em repouso:
+  volume criptografado se o host suportar.
+- **Teste de restore:** pelo menos uma vez, abrir um backup gerado e conferir integridade —
+  `PRAGMA integrity_check` deve devolver `ok` e o arquivo deve abrir com as tabelas/competência.
+
+## 8. Smoke test (checklist)
+
+- [ ] Abrir o FQDN → redireciona para `/login.html` (página pede login).
+- [ ] Login real contra o AD funciona (auditor autentica).
+- [ ] Auditor vê a área admin (`/admin/...`) com competência importada.
+- [ ] Gestor sem vínculo na competência ativa vê `sem-acesso.html` (sem dados).
+- [ ] Gestor autenticado só recebe dados da própria área (`no-store` nas respostas de dados).
+- [ ] Relatório exporta `.xlsx` com as linhas esperadas.
+- [ ] `/api/admin/backup` gera arquivo SQLite em `/data/backups` e registra `AuditoriaAdmin`
+      (Acao = `backup`); gestor não-auditor recebe 403.
+- [ ] Backup restaurado abre com `PRAGMA integrity_check` = `ok`.

@@ -14,6 +14,7 @@ using He.App.Tests;
 using He.App.Tests.Fakes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -166,6 +167,7 @@ public class AdminApiTests
 
         Assert.Equal(403, (int)(await c.GetAsync("/api/competencias")).StatusCode);
         Assert.Equal(403, (int)(await c.GetAsync("/api/admin/pessoas")).StatusCode);
+        Assert.Equal(403, (int)(await c.GetAsync("/api/admin/backup")).StatusCode);
         Assert.Equal(403, (int)(await c.PostJsonAsync("/api/admin/vinculos",
             new { sid = "S-1-5-21-x-1", sam = "edu", displayName = "Edu", normNome = "BIA GERENTE" })).StatusCode);
     }
@@ -253,6 +255,68 @@ public class AdminApiTests
         var db2 = s2.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Null(await db2.Vinculos.AsNoTracking().FirstOrDefaultAsync(v => v.ObjectSid == "S-1-5-21-x-4001"));
         Assert.Equal(1, await db2.AuditoriaAdmin.AsNoTracking().CountAsync(a => a.Acao == "desvincular"));
+    }
+
+    [Fact]
+    public async Task Backup_auditor_gera_sqlite_valido_e_registra_auditoria()
+    {
+        // VACUUM INTO exige banco em arquivo real: o diretório de backup aponta para um
+        // subdir do mesmo temp dir usado pelo DB de arquivo da fixture.
+        var dir = Path.Combine(Path.GetTempPath(), "he-bk-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var backupDir = Path.Combine(dir, "backups");
+        try
+        {
+            using var host = await CriarAsync(config: new Dictionary<string, string?>
+            {
+                ["Backup:Dir"] = backupDir
+            });
+            using var c = new Cliente(host.Factory);
+            await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+            using var r = await c.GetAsync("/api/admin/backup");
+            Assert.Equal(200, (int)r.StatusCode);
+            Assert.Equal("application/octet-stream", r.Content.Headers.ContentType!.MediaType);
+            var corpo = await r.Content.ReadAsByteArrayAsync();
+            Assert.True(corpo.Length > 0);
+
+            // Assinatura de arquivo SQLite: "SQLite format 3\0".
+            byte[] assinatura = { 0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66,
+                0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00 };
+            Assert.True(corpo.Length >= assinatura.Length);
+            Assert.Equal(assinatura, corpo[..assinatura.Length]);
+
+            var nome = r.Content.Headers.ContentDisposition?.FileName?.Trim('"');
+            Assert.NotNull(nome);
+            Assert.StartsWith("he_", nome);
+            Assert.EndsWith(".db", nome);
+            var arquivo = Path.Combine(backupDir, nome);
+            Assert.True(File.Exists(arquivo), "esperado backup gravado em Backup:Dir");
+            Assert.Equal(corpo.Length, new FileInfo(arquivo).Length);
+
+            // Bytes devolvidos formam um SQLite íntegro: integrity_check devolve "ok".
+            var tmp = Path.Combine(dir, "backup-checagem.db");
+            await File.WriteAllBytesAsync(tmp, corpo);
+            using (var sqlite = new SqliteConnection("Data Source=" + tmp))
+            {
+                await sqlite.OpenAsync();
+                using var cmd = sqlite.CreateCommand();
+                cmd.CommandText = "PRAGMA integrity_check";
+                Assert.Equal("ok", (string)(await cmd.ExecuteScalarAsync())!);
+            }
+
+            // Trilha: AuditoriaAdmin com Acao="backup" e detalhe apontando o arquivo.
+            using (var scope = host.Factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                Assert.True(await db.AuditoriaAdmin.AsNoTracking()
+                    .AnyAsync(a => a.Acao == "backup" && a.SamAccountName == "admin" && a.Detalhe!.Contains(nome)));
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
     }
 
     [Fact]

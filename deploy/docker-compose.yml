@@ -1,0 +1,30 @@
+services:
+  he-painel:
+    build: .
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    environment:
+      # Estado persistente no volume he-data. O TLS termina no proxy do EasyPanel; se a porta
+      # 8080 for exposta, restrinja ao host/rede interna do proxy (nunca público sem TLS).
+      ConnectionStrings__He: "Data Source=/data/he.db"
+      DataProtection__Path: "/data/keys"
+      Backup__Dir: "/data/backups"
+      # Forwarded headers RESTRITOS ao proxy (spec A13): o app só liga UseForwardedHeaders
+      # quando este valor é um IP válido. Preencha FORWARDED_PROXY_IP com o IP do proxy TLS
+      # do EasyPanel (deixe vazio se o painel não ficar atrás de proxy).
+      ForwardedHeaders__KnownProxy: "${FORWARDED_PROXY_IP:-}"
+      Auth__Ldap__Server: "${LDAP_SERVER}"
+      Auth__Ldap__Domain: "${LDAP_DOMAIN}"
+      Auth__Ldap__BaseDn: "${LDAP_BASEDN}"
+      Auth__Ldap__SearchUser: "${LDAP_SEARCH_USER}"
+      Auth__Ldap__SearchPassword: "${LDAP_SEARCH_PASSWORD}"
+      Auth__Ldap__AuditoresGroups__0: "${LDAP_GRUPO_AUDITORES}"
+      AllowedHosts: "${ALLOWED_HOSTS}"
+      App__ContatoRh: "${CONTATO_RH}"
+    volumes:
+      - he-data:/data
+    # A imagem aspnet:10 roda como usuário não-root (uid 1654); o volume /data precisa ser
+    # gravável por esse uid (ver GUIA-DEPLOY-EASYPANEL.md, passo 1).
+
+volumes:
+  he-data:

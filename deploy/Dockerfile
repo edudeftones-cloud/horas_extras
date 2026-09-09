@@ -1,0 +1,17 @@
+# Multi-stage: build no SDK, imagem final só com runtime (menor superfície).
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY src/He.App/He.App.csproj He.App/
+RUN dotnet restore He.App/He.App.csproj
+COPY src/He.App He.App/
+RUN dotnet publish He.App/He.App.csproj -c Release -o /out
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /out .
+ENV ASPNETCORE_URLS=http://+:8080
+# Forwarded headers NÃO são ligados via ASPNETCORE_FORWARDEDHEADERS_ENABLED (anti-spoofing,
+# spec A13). O app só confia em X-Forwarded-* quando ForwardedHeaders__KnownProxy=<IP do
+# proxy TLS> é informado no compose/.env (FORWARDED_PROXY_IP). Manter desligado aqui.
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "He.App.dll"]
