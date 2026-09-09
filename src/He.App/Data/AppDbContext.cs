@@ -1,0 +1,34 @@
+using He.App.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace He.App.Data;
+
+public sealed class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> o) : base(o) { }
+    public DbSet<Competencia> Competencias => Set<Competencia>();
+    public DbSet<Secao> Secoes => Set<Secao>();
+    public DbSet<Lancamento> Lancamentos => Set<Lancamento>();
+    public DbSet<Vinculo> Vinculos => Set<Vinculo>();
+    public DbSet<EventoAcesso> EventosAcesso => Set<EventoAcesso>();
+    public DbSet<AuditoriaAdmin> AuditoriaAdmin => Set<AuditoriaAdmin>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        b.Entity<Competencia>().Property(x => x.Nome).HasMaxLength(80).IsRequired();
+        b.Entity<Competencia>().HasIndex(x => new { x.Nome, x.PeriodoInicio }).IsUnique();
+        b.Entity<Competencia>().HasIndex(x => x.Ativa).IsUnique().HasFilter("Ativa = 1");
+        b.Entity<Secao>().Property(x => x.Descricao).HasMaxLength(200).IsRequired();
+        b.Entity<Secao>().HasIndex(x => new { x.CompetenciaId, x.NormDescricao }).IsUnique();
+        b.Entity<Secao>().Property(x => x.NormDescricao).HasMaxLength(200).IsRequired();
+        b.Entity<Lancamento>().HasIndex(x => new { x.CompetenciaId, x.SecaoId });
+        b.Entity<Lancamento>().Property(x => x.Chapa).HasMaxLength(20);
+        b.Entity<Vinculo>().HasIndex(x => x.ObjectSid).IsUnique();
+        b.Entity<Vinculo>().HasIndex(x => x.NormNome).IsUnique();
+        b.Entity<EventoAcesso>().Property(x => x.Tipo).HasMaxLength(20);
+        b.Entity<EventoAcesso>().HasIndex(x => new { x.CompetenciaId, x.SamAccountName, x.Utc });
+        b.Entity<EventoAcesso>().HasOne<Competencia>().WithMany().HasForeignKey(x => x.CompetenciaId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<AuditoriaAdmin>().Property(x => x.Acao).HasMaxLength(40);
+    }
+}
