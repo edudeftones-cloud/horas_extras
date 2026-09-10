@@ -1,14 +1,19 @@
 using System.Net;
 using He.App.Api;
 using He.App.Data;
+using He.App.Health;
 using He.App.Identity;
 using He.App.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using NetEscapades.AspNetCore.SecurityHeaders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -95,6 +100,12 @@ builder.Services.AddScoped<ImportacaoService>();
 builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 
+// Saúde: "live" só o processo; "ready" inclui banco e alcançabilidade do LDAPS.
+builder.Services.AddHealthChecks()
+    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: new[] { "live" })
+    .AddCheck<SqliteHealthCheck>("sqlite", tags: new[] { "ready" })
+    .AddCheck<LdapHealthCheck>("ldap", tags: new[] { "ready" });
+
 var knownProxy = builder.Configuration["ForwardedHeaders:KnownProxy"];
 if (!string.IsNullOrWhiteSpace(knownProxy) && IPAddress.TryParse(knownProxy.Trim(), out var proxyIp))
 {
@@ -108,6 +119,28 @@ if (!string.IsNullOrWhiteSpace(knownProxy) && IPAddress.TryParse(knownProxy.Trim
 }
 
 var app = builder.Build();
+
+// Headers de segurança. CSP estrita: scripts/estilos são arquivos externos (sem inline),
+// então não é preciso 'unsafe-inline'. HSTS só fora de Development (deploy atrás de TLS).
+var headersPolicy = new HeaderPolicyCollection()
+    .AddDefaultSecurityHeaders()
+    .AddReferrerPolicyNoReferrer()
+    .AddContentSecurityPolicy(b =>
+    {
+        b.AddDefaultSrc().Self();
+        b.AddScriptSrc().Self();
+        b.AddStyleSrc().Self();
+        b.AddImgSrc().Self().Data();
+        b.AddFontSrc().Self();
+        b.AddConnectSrc().Self();
+        b.AddBaseUri().Self();
+        b.AddFormAction().Self();
+        b.AddFrameAncestors().None();
+        b.AddObjectSrc().None();
+    });
+if (!app.Environment.IsDevelopment())
+    headersPolicy.AddStrictTransportSecurityMaxAgeIncludeSubDomains(maxAgeInSeconds: 31_536_000);
+app.UseSecurityHeaders(headersPolicy);
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -123,7 +156,9 @@ var allowed = app.Configuration["AllowedHosts"]?
               ?? new[] { "localhost" };
 app.Use(async (ctx, next) =>
 {
-    if (!allowed.Contains(ctx.Request.Host.Host, StringComparer.OrdinalIgnoreCase))
+    // /health fica fora da allowlist: sondas do proxy/EasyPanel usam o host do contêiner.
+    if (!ctx.Request.Path.StartsWithSegments("/health")
+        && !allowed.Contains(ctx.Request.Host.Host, StringComparer.OrdinalIgnoreCase))
     {
         ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
         return;
@@ -152,7 +187,17 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
-app.UseStaticFiles();
+// Charset explícito nos estáticos: sem isto o navegador pode adivinhar a codificação
+// (e exibir acentos corrompidos) quando o Content-Type não traz "; charset=utf-8".
+var tiposEstaticos = new FileExtensionContentTypeProvider();
+tiposEstaticos.Mappings[".html"] = "text/html; charset=utf-8";
+tiposEstaticos.Mappings[".css"] = "text/css; charset=utf-8";
+tiposEstaticos.Mappings[".js"] = "text/javascript; charset=utf-8";
+tiposEstaticos.Mappings[".json"] = "application/json; charset=utf-8";
+tiposEstaticos.Mappings[".svg"] = "image/svg+xml; charset=utf-8";
+var opcoesEstaticas = new StaticFileOptions { ContentTypeProvider = tiposEstaticos };
+
+app.UseStaticFiles(opcoesEstaticas);
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -160,7 +205,20 @@ app.UseAuthorization();
 AuthEndpoints.Map(app);
 PainelEndpoints.Map(app);
 AdminEndpoints.Map(app);
-app.MapFallbackToFile("painel.html");
+
+var incluirDetalhes = app.Environment.IsDevelopment();
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = r => r.Tags.Contains("live"),
+    ResponseWriter = (ctx, rep) => HealthJson.Write(ctx, rep, incluirDetalhes),
+}).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = r => r.Tags.Contains("ready"),
+    ResponseWriter = (ctx, rep) => HealthJson.Write(ctx, rep, incluirDetalhes),
+}).AllowAnonymous();
+
+app.MapFallbackToFile("painel.html", opcoesEstaticas);
 
 app.Run();
 
