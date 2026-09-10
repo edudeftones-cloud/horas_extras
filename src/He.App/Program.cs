@@ -97,6 +97,8 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlite(connStr).AddInterceptors(sp.GetRequiredService<PragmaConnectionInterceptor>()));
 builder.Services.AddScoped<HeStore>();
 builder.Services.AddScoped<ImportacaoService>();
+builder.Services.AddScoped<FolhaImportacaoService>();
+builder.Services.AddScoped<EvolucaoService>();
 builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddHostedService<BackupAgendado>();
@@ -153,6 +155,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await SchemaFolha.GarantirAsync(db);
 }
 
 // Ordem de segurança: allowlist (anti-DNS-rebinding) é o primeiro middleware; os forwarded

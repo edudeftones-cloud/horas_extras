@@ -1,0 +1,259 @@
+using System.Globalization;
+using ClosedXML.Excel;
+
+namespace He.App.Domain;
+
+// Importa o extrato de folha (REL HORAS EXTRAS - GESTOR MM-YYYY.xlsx).
+// O cabeçalho varia em ordem e nome entre meses -> mapeamento por nome normalizado.
+public static class FolhaImportador
+{
+    private sealed class MapaColunas
+    {
+        public int LinhaCabecalho;
+        public int Chapa = -1, Nome = -1, Funcao = -1, Secao = -1;
+        public int Supervisor = -1, Gerencia = -1, Diretoria = -1;
+        public int Evento = -1, Horas = -1, Valor = -1, MesComp = -1, AnoComp = -1;
+    }
+
+    public static FolhaImportResult Importar(Stream xlsx, string? competenciaOverride = null)
+    {
+        var res = new FolhaImportResult();
+        using var wb = new XLWorkbook(xlsx);
+
+        var (ws, mapa) = LocalizarAba(wb);
+        if (ws == null || mapa == null)
+        {
+            res.Erros.Add("Aba da folha não encontrada (cabeçalhos CHAPA + DESC. EVENTO + VALOR EVENTO TOTAL).");
+            res.Abortar = true;
+            return res;
+        }
+
+        var baseGestor = LerBaseGestor(wb);
+
+        var (ano, mes) = LerCompetencia(ws, mapa);
+        if (competenciaOverride is not null && TryParseCompetencia(competenciaOverride, out var oa, out var om))
+        {
+            ano = oa;
+            mes = om;
+        }
+        if (mes is < 1 or > 12 || ano is < 2000 or > 2100)
+        {
+            res.Erros.Add("Competência não determinada (MESCOMP/ANOCOMP ausentes). Informe MM/AAAA.");
+            res.Abortar = true;
+            return res;
+        }
+        res.Dados.Ano = ano;
+        res.Dados.Mes = mes;
+        res.Dados.Nome = $"{mes:00}/{ano}";
+
+        foreach (var linha in ws.RowsUsed().Skip(mapa.LinhaCabecalho))
+        {
+            var chapa = TextoDe(linha.Cell(mapa.Chapa));
+            var nome = TextoDe(linha.Cell(mapa.Nome));
+            var secao = mapa.Secao > 0 ? TextoDe(linha.Cell(mapa.Secao)) : "";
+            var eventoBruto = TextoDe(linha.Cell(mapa.Evento));
+            if (Texto.Norm(chapa) == "TOTAL" || Texto.Norm(nome) == "TOTAL") continue;
+            if (chapa == "" && nome == "" && secao == "") continue;
+            if (eventoBruto == "") continue;
+
+            var evento = NormalizarEvento(eventoBruto);
+            if (evento == "OUTRO")
+                res.Avisos.Add($"Linha {linha.RowNumber()}: evento não reconhecido '{eventoBruto}'.");
+
+            var sup = mapa.Supervisor > 0 ? TextoDe(linha.Cell(mapa.Supervisor)) : "";
+            var ger = mapa.Gerencia > 0 ? TextoDe(linha.Cell(mapa.Gerencia)) : "";
+            var dir = mapa.Diretoria > 0 ? TextoDe(linha.Cell(mapa.Diretoria)) : "";
+            if ((sup == "" || ger == "" || dir == "") && baseGestor.TryGetValue(Texto.Norm(secao), out var cadeia))
+            {
+                if (sup == "") sup = cadeia.Supervisor;
+                if (ger == "") ger = cadeia.Gerencia;
+                if (dir == "") dir = cadeia.Diretoria;
+            }
+
+            res.Dados.Lancamentos.Add(new FolhaLancamentoDados
+            {
+                Chapa = chapa,
+                Nome = nome,
+                Funcao = mapa.Funcao > 0 ? TextoDe(linha.Cell(mapa.Funcao)) : "",
+                Secao = secao,
+                Supervisor = sup,
+                Gerencia = ger,
+                Diretoria = dir,
+                Evento = evento,
+                Horas = mapa.Horas > 0 ? DecimalDe(linha.Cell(mapa.Horas)) : 0m,
+                Valor = DecimalDe(linha.Cell(mapa.Valor)),
+            });
+        }
+
+        if (res.Dados.Lancamentos.Count == 0)
+            res.Erros.Add("Nenhum lançamento válido encontrado na folha.");
+
+        return res;
+    }
+
+    private static (IXLWorksheet? ws, MapaColunas? mapa) LocalizarAba(XLWorkbook wb)
+    {
+        foreach (var ws in wb.Worksheets)
+        {
+            var (_, mapa) = MapearCabecalho(ws);
+            if (mapa != null) return (ws, mapa);
+        }
+        return (null, null);
+    }
+
+    private static (int linha, MapaColunas? mapa) MapearCabecalho(IXLWorksheet ws)
+    {
+        foreach (var r in ws.RowsUsed().Take(5))
+        {
+            var m = new MapaColunas { LinhaCabecalho = r.RowNumber() };
+            foreach (var c in r.CellsUsed())
+            {
+                var n = Texto.Norm(TextoDe(c));
+                if (n == "") continue;
+                if (m.Chapa < 0 && n == "CHAPA") m.Chapa = c.Address.ColumnNumber;
+                else if (m.Nome < 0 && n == "NOME") m.Nome = c.Address.ColumnNumber;
+                else if (m.Funcao < 0 && n.StartsWith("FUNCAO")) m.Funcao = c.Address.ColumnNumber;
+                else if (m.Secao < 0 && n.StartsWith("SECAO")) m.Secao = c.Address.ColumnNumber;
+                else if (m.Supervisor < 0 && n.Contains("SUPERVISOR")) m.Supervisor = c.Address.ColumnNumber;
+                else if (m.Gerencia < 0 && n.Contains("GERENCIA")) m.Gerencia = c.Address.ColumnNumber;
+                else if (m.Diretoria < 0 && n.Contains("DIRETORIA")) m.Diretoria = c.Address.ColumnNumber;
+                else if (m.Evento < 0 && n.StartsWith("DESC") && n.Contains("EVENTO")) m.Evento = c.Address.ColumnNumber;
+                else if (m.Horas < 0 && n.Contains("REF") && n.Contains("EVENTO")) m.Horas = c.Address.ColumnNumber;
+                else if (m.Valor < 0 && n.Contains("VALOR") && n.Contains("EVENTO")) m.Valor = c.Address.ColumnNumber;
+                else if (m.MesComp < 0 && n == "MESCOMP") m.MesComp = c.Address.ColumnNumber;
+                else if (m.AnoComp < 0 && n == "ANOCOMP") m.AnoComp = c.Address.ColumnNumber;
+            }
+            if (m.Chapa > 0 && m.Evento > 0 && m.Valor > 0) return (r.RowNumber(), m);
+        }
+        return (0, null);
+    }
+
+    private static (int ano, int mes) LerCompetencia(IXLWorksheet ws, MapaColunas m)
+    {
+        if (m.MesComp < 0 || m.AnoComp < 0) return (0, 0);
+        foreach (var linha in ws.RowsUsed().Skip(m.LinhaCabecalho))
+        {
+            var mes = IntDe(linha.Cell(m.MesComp));
+            var ano = IntDe(linha.Cell(m.AnoComp));
+            if (mes is >= 1 and <= 12 && ano is >= 2000 and <= 2100) return (ano, mes);
+        }
+        return (0, 0);
+    }
+
+    private static Dictionary<string, (string Supervisor, string Gerencia, string Diretoria)> LerBaseGestor(XLWorkbook wb)
+    {
+        var mapa = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal);
+        foreach (var ws in wb.Worksheets)
+        {
+            if (!Texto.Norm(ws.Name).Contains("BASE_GESTOR")) continue;
+            var linhas = ws.RowsUsed().ToList();
+            if (linhas.Count < 2) continue;
+
+            int cSec = -1, cSup = -1, cGer = -1, cDir = -1;
+            foreach (var c in linhas[0].CellsUsed())
+            {
+                var n = Texto.Norm(TextoDe(c));
+                if (cSec < 0 && (n.StartsWith("SECAO") || n.Contains("CHAVE"))) cSec = c.Address.ColumnNumber;
+                else if (cSup < 0 && n.Contains("SUPERVISOR")) cSup = c.Address.ColumnNumber;
+                else if (cGer < 0 && n.Contains("GERENCIA")) cGer = c.Address.ColumnNumber;
+                else if (cDir < 0 && n.Contains("DIRETORIA")) cDir = c.Address.ColumnNumber;
+            }
+            if (cSec < 0) continue;
+
+            foreach (var r in linhas.Skip(1))
+            {
+                var sec = Texto.Norm(TextoDe(r.Cell(cSec)));
+                if (sec == "" || sec == "TOTAL" || mapa.ContainsKey(sec)) continue;
+                mapa[sec] = (
+                    cSup > 0 ? TextoDe(r.Cell(cSup)) : "",
+                    cGer > 0 ? TextoDe(r.Cell(cGer)) : "",
+                    cDir > 0 ? TextoDe(r.Cell(cDir)) : "");
+            }
+        }
+        return mapa;
+    }
+
+    private static string NormalizarEvento(string raw)
+    {
+        var n = Texto.Norm(raw);
+        if (n == "") return "";
+        if (n.Contains("DIF")) return "DIF";
+        if (n.Contains("100")) return "HE100";
+        if (n.Contains("DSR")) return "DSR";
+        if (n.Contains("60")) return "HE60";
+        return "OUTRO";
+    }
+
+    public static bool TryParseCompetencia(string s, out int ano, out int mes)
+    {
+        ano = 0;
+        mes = 0;
+        var partes = s.Trim().Split('/');
+        if (partes.Length == 2
+            && int.TryParse(partes[0], out mes)
+            && int.TryParse(partes[1], out ano))
+            return mes is >= 1 and <= 12 && ano is >= 2000 and <= 2100;
+        return false;
+    }
+
+    private static int IntDe(IXLCell c)
+    {
+        if (c.IsEmpty()) return 0;
+        try
+        {
+            if (c.DataType == XLDataType.Number) return (int)Math.Round(c.GetDouble());
+            return int.TryParse(c.GetString().Trim(), out var v) ? v : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static decimal DecimalDe(IXLCell c)
+    {
+        if (c.IsEmpty()) return 0m;
+        try
+        {
+            return c.DataType switch
+            {
+                XLDataType.Number => (decimal)c.GetDouble(),
+                XLDataType.Text => ParseDecimal(c.GetString()),
+                _ => 0m,
+            };
+        }
+        catch
+        {
+            return 0m;
+        }
+    }
+
+    private static decimal ParseDecimal(string s)
+    {
+        var t = s.Trim();
+        if (decimal.TryParse(t, NumberStyles.Number, CultureInfo.GetCultureInfo("pt-BR"), out var v))
+            return v;
+        if (decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out v))
+            return v;
+        return 0m;
+    }
+
+    private static string TextoDe(IXLCell c)
+    {
+        if (c.IsEmpty()) return "";
+        try
+        {
+            return c.DataType switch
+            {
+                XLDataType.Text => c.GetString().Trim(),
+                XLDataType.Number => c.GetDouble().ToString("0.###", CultureInfo.InvariantCulture),
+                XLDataType.DateTime => c.GetDateTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+                _ => c.GetString().Trim(),
+            };
+        }
+        catch
+        {
+            return "";
+        }
+    }
+}

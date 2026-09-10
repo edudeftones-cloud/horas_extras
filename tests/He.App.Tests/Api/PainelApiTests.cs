@@ -271,6 +271,73 @@ public class PainelApiTests
         Assert.IsType<LdapLoginService>(ldap);
     }
 
+    [Fact]
+    public async Task Evolucao_agrega_folha_e_respeita_escopo_do_gestor()
+    {
+        using var host = await CriarAsync();
+        await SeedVinculoAsync(host.Factory, FakeLdapLogin.SidFixo, "edu", Texto.Norm(Ger));
+        await SeedFolhaAsync(host.Factory, new FolhaDados
+        {
+            Nome = "03/2026",
+            Ano = 2026,
+            Mes = 3,
+            Lancamentos =
+            {
+                new FolhaLancamentoDados { Chapa = "000001", Nome = "JOAO", Funcao = "F", Secao = "SECAO ALFA", Supervisor = "SUP A", Gerencia = Ger, Diretoria = "DIR A", Evento = "HE60", Horas = 10, Valor = 100 },
+                new FolhaLancamentoDados { Chapa = "000002", Nome = "MARIA", Funcao = "F", Secao = "SECAO BETA", Supervisor = "SUP B", Gerencia = "MARIA OUTRA", Diretoria = "DIR B", Evento = "DSR", Horas = 0, Valor = 50 },
+            }
+        });
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" });
+
+        var r = await c.GetAsync("/api/evolucao");
+        Assert.Equal(200, (int)r.StatusCode);
+        Assert.True(r.Headers.TryGetValues("Cache-Control", out var cc)
+            && cc.Contains("no-store", StringComparer.OrdinalIgnoreCase));
+
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var kpis = doc.RootElement.GetProperty("kpis");
+        Assert.Equal(100m, kpis.GetProperty("valor").GetDecimal());
+        Assert.Equal(1, kpis.GetProperty("colaboradores").GetInt32());
+        Assert.Equal(10m, kpis.GetProperty("horas").GetDecimal());
+
+        var colabs = doc.RootElement.GetProperty("colaboradores").EnumerateArray().ToList();
+        Assert.Single(colabs);
+        Assert.Equal("000001", colabs[0].GetProperty("chapa").GetString());
+    }
+
+    [Fact]
+    public async Task Evolucao_auditor_ve_tudo_e_sem_folha_404()
+    {
+        using var host = await CriarAsync(configFake: f => { f.EhAuditor = true; f.GruposAuditor = true; });
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var semFolha = await c.GetAsync("/api/evolucao");
+        Assert.Equal(404, (int)semFolha.StatusCode);
+        using (var vazio = Json(await semFolha.Content.ReadAsStringAsync()))
+            Assert.Equal("semFolha", vazio.RootElement.GetProperty("motivo").GetString());
+
+        await SeedFolhaAsync(host.Factory, new FolhaDados
+        {
+            Nome = "04/2026",
+            Ano = 2026,
+            Mes = 4,
+            Lancamentos =
+            {
+                new FolhaLancamentoDados { Chapa = "1", Nome = "A", Secao = "S1", Supervisor = "X", Gerencia = "G1", Diretoria = "D1", Evento = "HE100", Horas = 5, Valor = 200 },
+                new FolhaLancamentoDados { Chapa = "2", Nome = "B", Secao = "S2", Supervisor = "Y", Gerencia = "G2", Diretoria = "D2", Evento = "HE60", Horas = 3, Valor = 90 },
+            }
+        });
+
+        var r = await c.GetAsync("/api/evolucao");
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        Assert.Equal(2, doc.RootElement.GetProperty("colaboradores").EnumerateArray().Count());
+        Assert.Equal(290m, doc.RootElement.GetProperty("kpis").GetProperty("valor").GetDecimal());
+        Assert.Single(doc.RootElement.GetProperty("meses").EnumerateArray());
+    }
+
     // ----- helpers ---------------------------------------------------------
 
     private static CompetenciaDados Cenario() => new()
@@ -344,6 +411,13 @@ public class PainelApiTests
         using var scope = factory.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<HeStore>();
         await store.VincularAsync(sid, sam, "Usuário Teste", norm, "admin");
+    }
+
+    private static async Task SeedFolhaAsync(WebApplicationFactory<Program> factory, FolhaDados dados)
+    {
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+        await store.SubstituirFolhaAsync(dados, "admin");
     }
 
     private static async Task<bool> ExisteEventoAsync(WebApplicationFactory<Program> factory, string sam, string tipo)

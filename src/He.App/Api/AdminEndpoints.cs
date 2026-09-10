@@ -206,6 +206,74 @@ public static class AdminEndpoints
             });
         });
 
+        admin.MapPost("/folha/import", async (HttpContext ctx, IAntiforgery af,
+                FolhaImportacaoService imp, ICurrentUser cu) =>
+        {
+            try
+            {
+                await af.ValidateRequestAsync(ctx);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+
+            IFormCollection form;
+            try
+            {
+                form = await ctx.Request.ReadFormAsync();
+            }
+            catch
+            {
+                return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400);
+            }
+
+            var arquivo = form.Files.GetFile("arquivo");
+            var competencia = form["competencia"].ToString();
+            if (arquivo is null || arquivo.Length == 0)
+                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+
+            using var stream = arquivo.OpenReadStream();
+            var res = await imp.ImportarAsync(stream, string.IsNullOrWhiteSpace(competencia) ? null : competencia, cu.Sam);
+
+            if (!res.Sucesso)
+                return Results.Json(new { erro = res.Erro ?? "Falha na importação.", erros = res.Erros }, statusCode: 400);
+
+            return Results.Ok(new
+            {
+                folhaCompetenciaId = res.FolhaCompetenciaId,
+                competencia = res.Competencia,
+                lancamentos = res.Lancamentos,
+                colaboradores = res.Colaboradores,
+                horas = res.Horas,
+                valor = res.Valor,
+                erros = res.Erros,
+                avisos = res.Avisos
+            });
+        });
+
+        admin.MapGet("/folha/competencias", async (HttpContext ctx, HeStore store) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var lista = await store.ListarFolhaCompetenciasAsync();
+            return Results.Ok(lista.Select(c => new { c.Id, c.Nome, c.Ano, c.Mes, c.ImportadaEm }));
+        });
+
+        admin.MapDelete("/folha/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af,
+                HeStore store, ICurrentUser cu) =>
+        {
+            try
+            {
+                await af.ValidateRequestAsync(ctx);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+            var ok = await store.ExcluirFolhaCompetenciaAsync(id, cu.Sam);
+            return ok ? Results.NoContent() : Results.NotFound();
+        });
+
         admin.MapPost("/vinculos", async (VincularDto d, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
             try

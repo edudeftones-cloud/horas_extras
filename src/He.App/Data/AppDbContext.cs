@@ -13,6 +13,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<Vinculo> Vinculos => Set<Vinculo>();
     public DbSet<EventoAcesso> EventosAcesso => Set<EventoAcesso>();
     public DbSet<AuditoriaAdmin> AuditoriaAdmin => Set<AuditoriaAdmin>();
+    public DbSet<FolhaCompetencia> FolhaCompetencias => Set<FolhaCompetencia>();
+    public DbSet<FolhaLancamento> FolhaLancamentos => Set<FolhaLancamento>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -38,6 +40,13 @@ public sealed class AppDbContext : DbContext
         b.Entity<EventoAcesso>().HasOne<Competencia>().WithMany().HasForeignKey(x => x.CompetenciaId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<AuditoriaAdmin>().Property(x => x.Acao).HasMaxLength(40);
+        b.Entity<FolhaCompetencia>().Property(x => x.Nome).HasMaxLength(10).IsRequired();
+        b.Entity<FolhaCompetencia>().HasIndex(x => new { x.Ano, x.Mes }).IsUnique();
+        b.Entity<FolhaLancamento>().Property(x => x.Chapa).HasMaxLength(20);
+        b.Entity<FolhaLancamento>().HasIndex(x => new { x.FolhaCompetenciaId, x.Chapa });
+        b.Entity<FolhaLancamento>().HasIndex(x => new { x.FolhaCompetenciaId, x.NormSecao });
+        b.Entity<FolhaLancamento>().HasOne<FolhaCompetencia>().WithMany().HasForeignKey(x => x.FolhaCompetenciaId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

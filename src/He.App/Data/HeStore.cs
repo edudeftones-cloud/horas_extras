@@ -86,6 +86,81 @@ public sealed class HeStore(AppDbContext db)
 
     public Task GravarEventoAsync(EventoAcesso ev) { db.EventosAcesso.Add(ev); return db.SaveChangesAsync(); }
     public Task GravarAuditoriaAsync(AuditoriaAdmin ev) { db.AuditoriaAdmin.Add(ev); return db.SaveChangesAsync(); }
+
+    public Task<List<FolhaCompetencia>> ListarFolhaCompetenciasAsync()
+        => db.FolhaCompetencias.OrderByDescending(c => c.Ano).ThenByDescending(c => c.Mes).ToListAsync();
+
+    public IQueryable<FolhaLancamento> FolhaLancamentosDe(IReadOnlyCollection<int> ids)
+        => db.FolhaLancamentos.Where(l => ids.Contains(l.FolhaCompetenciaId));
+
+    /// Substitui (ou cria) a competência da folha pelo par (Ano, Mes), preservando o Id.
+    public async Task<int> SubstituirFolhaAsync(FolhaDados d, string usuario)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var ex = await db.FolhaCompetencias.FirstOrDefaultAsync(c => c.Ano == d.Ano && c.Mes == d.Mes);
+        int id;
+        if (ex == null)
+        {
+            var nova = new FolhaCompetencia
+            {
+                Nome = d.Nome, Ano = d.Ano, Mes = d.Mes,
+                ImportadaEm = DateTime.UtcNow, UsuarioImportacao = usuario,
+            };
+            db.FolhaCompetencias.Add(nova);
+            await db.SaveChangesAsync();
+            id = nova.Id;
+        }
+        else
+        {
+            id = ex.Id;
+            ex.Nome = d.Nome;
+            ex.ImportadaEm = DateTime.UtcNow;
+            ex.UsuarioImportacao = usuario;
+            db.FolhaLancamentos.RemoveRange(db.FolhaLancamentos.Where(l => l.FolhaCompetenciaId == id));
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var l in d.Lancamentos)
+            db.FolhaLancamentos.Add(new FolhaLancamento
+            {
+                FolhaCompetenciaId = id,
+                Chapa = l.Chapa, Nome = l.Nome, Funcao = l.Funcao,
+                Secao = l.Secao, NormSecao = Texto.Norm(l.Secao),
+                Supervisor = l.Supervisor, NormSupervisor = Texto.Norm(l.Supervisor),
+                Gerencia = l.Gerencia, NormGerencia = Texto.Norm(l.Gerencia),
+                Diretoria = l.Diretoria, NormDiretoria = Texto.Norm(l.Diretoria),
+                Evento = l.Evento, Horas = l.Horas, Valor = l.Valor,
+            });
+        db.AuditoriaAdmin.Add(new AuditoriaAdmin
+        {
+            Utc = DateTime.UtcNow, SamAccountName = usuario, Acao = "importar-folha",
+            Detalhe = $"folhaCompetenciaId={id}; competencia={d.Nome}; lancamentos={d.Lancamentos.Count}",
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return id;
+    }
+
+    public async Task<bool> ExcluirFolhaCompetenciaAsync(int id, string usuario)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var comp = await db.FolhaCompetencias.FindAsync(id);
+        if (comp is null) return false;
+
+        db.FolhaLancamentos.RemoveRange(db.FolhaLancamentos.Where(l => l.FolhaCompetenciaId == id));
+        db.FolhaCompetencias.Remove(comp);
+        await db.SaveChangesAsync();
+
+        db.AuditoriaAdmin.Add(new AuditoriaAdmin
+        {
+            Utc = DateTime.UtcNow, SamAccountName = usuario, Acao = "excluir-folha",
+            Detalhe = $"folhaCompetenciaId={id}; competencia={comp.Nome}",
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return true;
+    }
     public IQueryable<EventoAcesso> EventosDa(int cid) => db.EventosAcesso.Where(e => e.CompetenciaId == cid);
 
     /// Exclui uma competência e seus dados (seções, lançamentos e eventos). Se era a ativa,

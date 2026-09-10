@@ -87,6 +87,42 @@
     </div>
     <div id="compsVazio" class="cards-empty" hidden></div>
   </div>
+
+  <div class="card" style="margin-top:var(--sp-5)">
+    <h3>Folha de horas extras (Evolução Mensal)</h3>
+    <div class="hint">Importe o extrato de folha (REL HORAS EXTRAS - GESTOR MM-YYYY.xlsx), uma competência por arquivo. A competência é lida do próprio arquivo; informe abaixo só para sobrescrever. Reimportar substitui os dados da competência.</div>
+    <form id="frmFolha" class="form" novalidate>
+      <div class="frm-grid">
+        <div class="field">
+          <label for="folhaComp">Competência (opcional)</label>
+          <input id="folhaComp" name="competencia" type="text" placeholder="MM/AAAA" spellcheck="false" inputmode="numeric">
+          <div class="hint2">Deixe em branco para usar MESCOMP/ANOCOMP do arquivo.</div>
+        </div>
+        <div class="field full">
+          <label for="folhaArquivo">Planilha da folha (.xlsx)</label>
+          <input id="folhaArquivo" name="arquivo" type="file" accept=".xlsx" required>
+        </div>
+      </div>
+      <div class="frm-actions">
+        <span class="hint-form">A folha alimenta a aba "Evolução Mensal" do painel.</span>
+        <button id="btnFolha" class="btn primary" type="submit">Importar folha</button>
+      </div>
+    </form>
+    <div id="folhaRes" class="result" hidden></div>
+
+    <div class="scrollx" style="margin-top:var(--sp-4)">
+      <table class="adm-table">
+        <caption class="sr-only">Competências da folha</caption>
+        <thead><tr>
+          <th scope="col">Competência</th>
+          <th scope="col">Importada em</th>
+          <th scope="col">Ações</th>
+        </tr></thead>
+        <tbody id="folhaTb"></tbody>
+      </table>
+    </div>
+    <div id="folhaVazio" class="cards-empty" hidden></div>
+  </div>
 </main>
 
 <footer>Acesso restrito à auditoria · Horas Extras</footer>

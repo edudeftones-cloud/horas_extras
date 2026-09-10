@@ -125,4 +125,79 @@
     }
   });
 
-  iniciar('import').then(carregarCompetencias).catch(() => {});
+  /* ---------- Folha (Evolução Mensal) ---------- */
+  const frmFolha = $('frmFolha'), btnFolha = $('btnFolha'), folhaRes = $('folhaRes');
+  const fmtNum = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const fmtBRL = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  function renderFolhaRes(r) {
+    folhaRes.innerHTML =
+      '<div class="sgrid">' +
+        '<div class="stat good"><div class="lbl">Competência</div><div class="val">' + esc(r.competencia) + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Colaboradores</div><div class="val">' + (r.colaboradores || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat' + ((r.avisos || []).length ? ' warn' : '') + '"><div class="lbl">Avisos</div><div class="val">' + (r.avisos || []).length.toLocaleString('pt-BR') + '</div></div>' +
+      '</div>' +
+      '<div class="bgrid">' +
+        '<div class="blist"><h4>Resumo</h4><div class="off">Horas: <b>' + fmtNum(r.horas) + '</b> · Valor: <b>' + fmtBRL(r.valor) + '</b>. Veja a aba <a class="link" href="../painel.html?aba=p4">Evolução Mensal</a>.</div></div>' +
+        '<div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div>' +
+      '</div>';
+    folhaRes.hidden = false;
+    folhaRes.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function carregarFolha() {
+    try {
+      const lista = await api('/api/admin/folha/competencias');
+      $('folhaVazio').hidden = lista.length > 0;
+      $('folhaVazio').innerHTML = lista.length ? '' : '<b>Nenhuma folha importada.</b>';
+      $('folhaTb').innerHTML = lista.map(c =>
+        '<tr>' +
+          '<td><span class="pessoa">' + esc(c.nome) + '</span></td>' +
+          '<td class="mono">' + fmtDataHora(c.importadaEm) + '</td>' +
+          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir-folha="' + c.id + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
+        '</tr>').join('');
+    } catch (e) { /* silencioso */ }
+  }
+
+  $('folhaTb').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-excluir-folha]');
+    if (!b) return;
+    if (!confirm('Excluir a folha da competência "' + b.dataset.nome + '"?\n\nOs lançamentos da folha serão removidos.')) return;
+    b.disabled = true;
+    try {
+      await api('/api/admin/folha/competencias/' + encodeURIComponent(b.dataset.excluirFolha), { method: 'DELETE' });
+      toast('Folha excluída.', 'ok');
+      await carregarFolha();
+    } catch (err) {
+      aviso(erro, msgDe(err) || 'Não foi possível excluir a folha.', 'err');
+      b.disabled = false;
+    }
+  });
+
+  frmFolha.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    aviso(erro, '', '');
+    const comp = $('folhaComp').value.trim();
+    const arq = $('folhaArquivo').files[0];
+    if (!arq) { aviso(erro, 'Anexe o arquivo .xlsx da folha.', 'err'); return; }
+    if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
+    if (comp && !/^\d{1,2}\/\d{4}$/.test(comp)) { aviso(erro, 'A competência deve estar no formato MM/AAAA.', 'err'); return; }
+
+    btnFolha.disabled = true; btnFolha.textContent = 'Importando…';
+    const fd = new FormData();
+    fd.append('arquivo', arq);
+    if (comp) fd.append('competencia', comp);
+    try {
+      const r = await api('/api/admin/folha/import', { method: 'POST', body: fd });
+      renderFolhaRes(r);
+      toast('Folha importada com sucesso.', 'ok');
+      await carregarFolha();
+    } catch (e) {
+      aviso(erro, msgDe(e) || 'Falha na importação da folha. Verifique a estrutura da planilha.', 'err');
+    } finally {
+      btnFolha.disabled = false; btnFolha.textContent = 'Importar folha';
+    }
+  });
+
+  iniciar('import').then(carregarCompetencias).then(carregarFolha).catch(() => {});
