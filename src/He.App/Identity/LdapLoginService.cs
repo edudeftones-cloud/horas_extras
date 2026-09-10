@@ -114,6 +114,23 @@ public sealed class LdapLoginService : ILdapLogin, IAuditoriaRevalidador
         var (host, porta) = HostPorta(server);
         var conn = new LdapConnection(new LdapDirectoryIdentifier(host, porta));
         conn.SessionOptions.SecureSocketLayer = true;
+
+        // CA própria (ex.: CA interna do AD). Validamos a cadeia contra ela via callback —
+        // não dependemos de SSL_CERT_FILE (que o .NET nem sempre honra no Linux).
+        var caPath = _cfg["Auth:Ldap:CaCertPath"];
+        if (!string.IsNullOrWhiteSpace(caPath) && System.IO.File.Exists(caPath))
+        {
+            var ca = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(caPath);
+            conn.SessionOptions.VerifyServerCertificate = (_, cert) =>
+            {
+                using var chain = new System.Security.Cryptography.X509Certificates.X509Chain();
+                chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+                chain.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
+                chain.ChainPolicy.CustomTrustStore.Add(ca);
+                return chain.Build(new System.Security.Cryptography.X509Certificates.X509Certificate2(cert));
+            };
+        }
+
         conn.Credential = new NetworkCredential(usuario, senha);
         conn.AuthType = AuthType.Basic;
         conn.Timeout = System.TimeSpan.FromSeconds(10);
