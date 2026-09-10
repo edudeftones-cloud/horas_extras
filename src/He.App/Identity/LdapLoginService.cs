@@ -120,7 +120,10 @@ public sealed class LdapLoginService : ILdapLogin, IAuditoriaRevalidador
         var caPath = _cfg["Auth:Ldap:CaCertPath"];
         if (!string.IsNullOrWhiteSpace(caPath) && System.IO.File.Exists(caPath))
         {
-            var ca = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(caPath);
+            var caPem = System.IO.File.ReadAllText(caPath);
+            // File mounts podem gravar "\n" literal; normaliza antes de parsear.
+            caPem = caPem.Replace("\\r", "").Replace("\\n", "\n");
+            var ca = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(caPem);
             conn.SessionOptions.VerifyServerCertificate = (_, cert) =>
             {
                 using var chain = new System.Security.Cryptography.X509Certificates.X509Chain();
