@@ -121,3 +121,30 @@ S3-compatível, com restore point-in-time.
 - `GET /health/live` — processo vivo (sem auth).
 - `GET /health/ready` — SQLite + alcançabilidade do LDAPS (sem auth; detalhes só em Development).
 - Configure a sonda de prontidão do EasyPanel para `/health/ready`.
+
+## 11. Deploy no EasyPanel como App service (via API) — executado
+
+Instalação feita via API do EasyPanel (v2.33.2). Configuração final:
+
+- **Projeto** `horas_extras` · **serviço** `he-painel` (App).
+- **Fonte:** Git/SSH `git@github.com:edudeftones-cloud/horas_extras.git`, branch `main`, path `/`.
+  - **Deploy key SSH read-only** por serviço (o token do GitHub do servidor não tem acesso ao repo
+    privado). Gerar com `generateKey`/`getPublicKey` e adicionar a pública no repo como deploy key.
+- **Build:** Dockerfile `deploy/Dockerfile` (multi-stage). **Não** usar `apt-get` no Dockerfile
+  (a rede corporativa bloqueia os mirrors; era o motivo do build falhar).
+- **Storage:** volume `he-data` em `/data`; arquivo `ca-raiz.pem` em `/certs/ca-raiz.pem`
+  (CA do AD, extraída do DC `srv-ad01.chs.local:636`).
+- **Domínio:** `horas-extras.chs.local` → serviço `he-painel`, porta **8080**, HTTP (`https:false`).
+- **Env** (chaves ASP.NET): `AllowedHosts`, `Auth__Cookies__Secure=false` (HTTP),
+  `Auth__Ldap__Server=srv-ad01.chs.local:636`, `Auth__Ldap__Domain`, `Auth__Ldap__BaseDn`,
+  `Auth__Ldap__SearchUser`/`...SearchPassword`, `Auth__Ldap__AuditoresGroups__0`,
+  `Auth__Ldap__UseSsl=true`, `ConnectionStrings__He=Data Source=/data/he.db`,
+  `DataProtection__Path=/data/keys`, `Backup__Dir=/data/backups`, `App__ContatoRh`,
+  `SSL_CERT_FILE=/certs/ca-raiz.pem`.
+- **DNS:** criar registro **A** `horas-extras` → `172.16.1.27` na zona `chs.local` do **AD**
+  (configurar no servidor/hosts não propaga para os clientes).
+- **Backup:** o app roda `VACUUM INTO` agendado (24 h, retenção 30 dias) em `/data/backups`;
+  o off-site é o **backup de volume do EasyPanel → S3** (configurar provider S3 + agendamento).
+
+Validação: `/health/ready` = Healthy (sqlite + ldap); páginas 200; CSP/headers presentes.
+
