@@ -1,5 +1,6 @@
 using He.App.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace He.App.Data;
 
@@ -12,6 +13,13 @@ public sealed class AppDbContext : DbContext
     public DbSet<Vinculo> Vinculos => Set<Vinculo>();
     public DbSet<EventoAcesso> EventosAcesso => Set<EventoAcesso>();
     public DbSet<AuditoriaAdmin> AuditoriaAdmin => Set<AuditoriaAdmin>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // O SQLite perde o DateTimeKind ao ler. Marcamos como UTC para serializar com 'Z',
+        // e o navegador converte para o fuso local (ex.: UTC-4) em vez de exibir a hora UTC.
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -30,5 +38,15 @@ public sealed class AppDbContext : DbContext
         b.Entity<EventoAcesso>().HasOne<Competencia>().WithMany().HasForeignKey(x => x.CompetenciaId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<AuditoriaAdmin>().Property(x => x.Acao).HasMaxLength(40);
+    }
+}
+
+/// Grava o DateTime como está (sempre UTC no app) e o lê de volta marcado como UTC,
+/// para que a serialização JSON emita o sufixo 'Z'.
+internal sealed class UtcDateTimeConverter : ValueConverter<DateTime, DateTime>
+{
+    public UtcDateTimeConverter()
+        : base(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc))
+    {
     }
 }
