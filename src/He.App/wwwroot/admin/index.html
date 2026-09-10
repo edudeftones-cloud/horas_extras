@@ -4,23 +4,29 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Administração · Horas Extras</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#EEF3F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C2026" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../img/chs-agir.png">
+<link rel="preload" href="../fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../painel.css">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <header>
   <div class="hd-top">
-    <div>
-      <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
-      <h1>Administração</h1>
-      <div class="hd-period">Importação de competências, vínculo de gestores e relatório de acessos.</div>
+    <div class="hd-brand">
+      <img class="hd-logo" src="../img/chs-agir-branca.png" alt="CHS e AGIR" width="181" height="64" decoding="async" fetchpriority="high">
+      <div class="hd-titles">
+        <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
+        <h1>Administração</h1>
+        <div class="hd-period">Importação de competências, vínculo de gestores e relatório de acessos.</div>
+      </div>
     </div>
-    <div id="me" style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;color:#fff"></div>
+    <div class="hd-user"><div id="me"></div></div>
   </div>
-  <nav class="adm-nav">
-    <a data-pag="index" class="on" href="index.html">Visão geral</a>
+  <nav class="adm-nav" aria-label="Administração">
+    <a data-pag="index" class="on" aria-current="page" href="index.html">Visão geral</a>
     <a data-pag="import" href="import.html">Importar</a>
     <a data-pag="gestores" href="gestores.html">Gestores</a>
     <a data-pag="relatorio" href="relatorio.html">Relatório</a>
@@ -28,7 +34,7 @@
   </nav>
 </header>
 
-<main>
+<main id="conteudo" tabindex="-1">
   <div class="crumb">Área restrita à <b>auditoria</b> · Gestão de Pessoas</div>
   <div class="adm-grid">
     <a class="acard" href="import.html">
@@ -51,8 +57,6 @@
 
 <footer>Acesso restrito à auditoria · Horas Extras</footer>
 <script src="admin.js"></script>
-<script>
-  iniciar('index').catch(() => {});
-</script>
+<script src="index.js" defer></script>
 </body>
 </html>

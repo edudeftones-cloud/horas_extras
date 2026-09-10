@@ -1,0 +1,1 @@
+  iniciar('index').catch(() => {});

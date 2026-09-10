@@ -4,32 +4,38 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Relatório de acessos · Horas Extras (Admin)</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#EEF3F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C2026" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../img/chs-agir.png">
+<link rel="preload" href="../fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../painel.css">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <header>
   <div class="hd-top">
-    <div>
-      <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
-      <h1>Relatório de acessos</h1>
-      <div class="hd-period" id="hd-period">Acompanhamento dos gestores que acessaram o painel na competência.</div>
+    <div class="hd-brand">
+      <img class="hd-logo" src="../img/chs-agir-branca.png" alt="CHS e AGIR" width="181" height="64" decoding="async" fetchpriority="high">
+      <div class="hd-titles">
+        <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
+        <h1>Relatório de acessos</h1>
+        <div class="hd-period" id="hd-period">Acompanhamento dos gestores que acessaram o painel na competência.</div>
+      </div>
     </div>
-    <div id="me" style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;color:#fff"></div>
+    <div class="hd-user"><div id="me"></div></div>
   </div>
-  <nav class="adm-nav">
+  <nav class="adm-nav" aria-label="Administração">
     <a data-pag="index" href="index.html">Visão geral</a>
     <a data-pag="import" href="import.html">Importar</a>
     <a data-pag="gestores" href="gestores.html">Gestores</a>
-    <a data-pag="relatorio" class="on" href="relatorio.html">Relatório</a>
+    <a data-pag="relatorio" class="on" aria-current="page" href="relatorio.html">Relatório</a>
     <a class="right" href="../painel.html">← Voltar ao painel</a>
   </nav>
 </header>
 
-<main>
-  <div id="erro" class="aviso" hidden></div>
+<main id="conteudo" tabindex="-1">
+  <div id="erro" class="aviso" role="alert" hidden></div>
 
   <div class="toolbar">
     <div class="field">
@@ -55,23 +61,24 @@
 
   <div class="card">
     <div class="tbar2">
-      <span class="tcount" id="tcount"></span>
+      <span class="tcount" id="tcount" aria-live="polite"></span>
     </div>
-    <div class="scrollx">
+    <div class="scrollx" tabindex="0" role="region" aria-label="Tabela do relatório de acessos">
       <table>
+        <caption class="sr-only">Relatório de acessos dos gestores na competência</caption>
         <thead><tr>
-          <th>Pessoa</th>
-          <th>Níveis</th>
-          <th class="num">Seções</th>
-          <th class="num">Extras (min)</th>
-          <th>Vínculo</th>
-          <th class="num">Sessões</th>
-          <th class="num">Eventos</th>
-          <th class="num">Tentativas</th>
-          <th class="num">Min total</th>
-          <th>1º acesso</th>
-          <th>Último acesso</th>
-          <th>Status</th>
+          <th scope="col">Pessoa</th>
+          <th scope="col">Níveis</th>
+          <th class="num" scope="col">Seções</th>
+          <th class="num" scope="col">Extras (min)</th>
+          <th scope="col">Vínculo</th>
+          <th class="num" scope="col">Sessões</th>
+          <th class="num" scope="col">Eventos</th>
+          <th class="num" scope="col">Tentativas</th>
+          <th class="num" scope="col">Min total</th>
+          <th scope="col">1º acesso</th>
+          <th scope="col">Último acesso</th>
+          <th scope="col">Status</th>
         </tr></thead>
         <tbody id="tb"></tbody>
       </table>
@@ -82,133 +89,6 @@
 
 <footer>Acesso restrito à auditoria · Horas Extras</footer>
 <script src="admin.js"></script>
-<script>
-  const comp = $('comp'), tb = $('tb'), vazio = $('vazio'), erro = $('erro');
-  let DADOS = null;          // resposta do /api/admin/relatorio
-  let competenciaId = null;
-
-  const fmtMin = m => (m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-
-  function statDe(st) {
-    if (st === 'Acessou') return '<span class="st ok">Acessou</span>';
-    if (st === 'Não acessou') return '<span class="st na">Não acessou</span>';
-    return '<span class="st off">Sem vínculo AD</span>';
-  }
-
-  function chipsNiveis(niveis) {
-    return (niveis || []).map(n => '<span class="lvl">' + esc(n) + '</span>').join('') || '<span class="muted">—</span>';
-  }
-
-  function render() {
-    if (!DADOS) return;
-    const linhas = DADOS.linhas || [];
-    const acessou = linhas.filter(l => l.status === 'Acessou').length;
-    const nao = linhas.filter(l => l.status === 'Não acessou').length;
-    const sem = linhas.filter(l => l.status !== 'Acessou' && l.status !== 'Não acessou').length;
-    $('tcount').innerHTML = linhas.length.toLocaleString('pt-BR') + ' gestores · '
-      + '<span class="st ok">' + acessou + ' acessaram</span> '
-      + '<span class="st na">' + nao + ' não acessaram</span> '
-      + '<span class="st off">' + sem + ' sem vínculo</span>';
-    vazio.hidden = linhas.length > 0;
-    vazio.innerHTML = linhas.length ? '' :
-      '<b>Relatório vazio.</b><br>Nenhuma pessoa-líder foi encontrada para esta competência.';
-
-    tb.innerHTML = linhas.map(l => {
-      const na = l.status === 'Não acessou';
-      return '<tr' + (na ? ' class="row-na"' : '') + '>' +
-        '<td><span class="pessoa">' + esc(l.pessoa || l.normNome) + '</span></td>' +
-        '<td>' + chipsNiveis(l.niveis) + '</td>' +
-        '<td class="num">' + (l.numeroSecoes ?? 0).toLocaleString('pt-BR') + '</td>' +
-        '<td class="num mono">' + (l.extrasMinutosNaArea ?? 0).toLocaleString('pt-BR') + '</td>' +
-        '<td>' + (l.vinculo ? '<span class="vin">' + esc(l.vinculo) + '</span>' : '<span class="muted">—</span>') + '</td>' +
-        '<td class="num">' + (l.sessoes ?? 0).toLocaleString('pt-BR') + '</td>' +
-        '<td class="num">' + (l.eventos ?? 0).toLocaleString('pt-BR') + '</td>' +
-        '<td class="num' + (l.tentativas ? ' mono' : '') + '" title="Tentativas de acesso (falhas)">' +
-          (l.tentativas ? '<strong>' + l.tentativas.toLocaleString('pt-BR') + '</strong>' : '0') + '</td>' +
-        '<td class="num mono">' + fmtMin(l.minutosTotal) + '</td>' +
-        '<td class="mono">' + fmtDataHora(l.primeiroAcesso) + '</td>' +
-        '<td class="mono">' + fmtDataHora(l.ultimoAcesso) + '</td>' +
-        '<td>' + statDe(l.status) + '</td>' +
-      '</tr>';
-    }).join('');
-  }
-
-  function atualizarHead() {
-    if (!DADOS) return;
-    const c = DADOS.competencia;
-    $('rel-head').innerHTML = c
-      ? 'Período de apuração: <b>' + fmtData(c.periodoInicio) + '</b> a <b>' + fmtData(c.periodoFim) + '</b>'
-        + ' · competência importada em <b>' + fmtDataHora(DADOS.janelaDisponibilidade && DADOS.janelaDisponibilidade.importadaEm) + '</b>'
-        + (c.nome ? ' · <b>' + esc(c.nome) + '</b>' : '')
-      : '';
-  }
-
-  async function carregarCompetencias() {
-    const lista = await api('/api/competencias');
-    const cur = comp.value;
-    comp.innerHTML = lista.map(c => '<option value="' + c.id + '"' + (c.ativa ? ' data-ativa="1"' : '') + '>' + esc(c.nome) + '</option>').join('')
-      || '<option value="">—</option>';
-    if (!lista.length) {
-      vazio.hidden = false;
-      vazio.innerHTML = '<b>Nenhuma competência cadastrada.</b><br>Importe uma planilha em <a href="import.html" style="color:var(--teal);font-weight:600">Importar</a> para gerar o relatório.';
-      $('tcount').textContent = '';
-      return;
-    }
-    const ativa = lista.find(c => c.ativa);
-    comp.value = lista.some(c => String(c.id) === cur) ? cur : (ativa ? ativa.id : lista[0].id);
-    await carregarRelatorio();
-  }
-
-  async function carregarRelatorio() {
-    aviso(erro, '', '');
-    const id = comp.value;
-    competenciaId = id ? Number(id) : null;
-    if (!competenciaId) { DADOS = null; render(); return; }
-    try {
-      DADOS = await api('/api/admin/relatorio' + qs({ competenciaId }));
-      const nomeComp = comp.options[comp.selectedIndex]?.textContent || String(competenciaId);
-      $('tool-note').textContent = 'Relatório da competência ' + nomeComp + '.';
-      atualizarHead();
-      render();
-    } catch (e) {
-      DADOS = null;
-      tb.innerHTML = '';
-      $('tcount').textContent = '';
-      vazio.hidden = false;
-      vazio.innerHTML = '<b>Não foi possível carregar o relatório.</b><br>' + esc(msgDe(e) || 'Tente novamente.');
-    }
-  }
-
-  $('comp').addEventListener('change', carregarRelatorio);
-  $('recarregar').addEventListener('click', () => { if (comp.value) carregarRelatorio(); else carregarCompetencias(); });
-
-  $('bt-xlsx').addEventListener('click', () => {
-    if (!competenciaId) { toast('Selecione uma competência primeiro.', 'warn'); return; }
-    const url = '/api/admin/relatorio.xlsx' + qs({ competenciaId });
-    window.open(url, '_blank');
-  });
-
-  function exportarCSV() {
-    if (!DADOS) { toast('Carregue o relatório antes de exportar.', 'warn'); return; }
-    const cab = ['Pessoa', 'Níveis', 'Nº seções', 'Extras (min)', 'Vínculo (sam)', 'Sessões',
-      'Eventos', 'Tentativas', 'Minutos total', 'Primeiro acesso', 'Último acesso', 'Status'];
-    const linhas = (DADOS.linhas || []).map(l => [
-      l.pessoa || l.normNome || '', (l.niveis || []).join(', '), l.numeroSecoes ?? '', l.extrasMinutosNaArea ?? '',
-      l.vinculo || '', l.sessoes ?? '', l.eventos ?? '', l.tentativas ?? '', fmtMin(l.minutosTotal),
-      fmtDataHora(l.primeiroAcesso), fmtDataHora(l.ultimoAcesso), l.status || ''
-    ]);
-    const csv = '\uFEFF' + [cab, ...linhas]
-      .map(r => r.map(v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)).join(';'))
-      .join('\r\n');
-    const nome = 'relatorio-' + ((DADOS.competencia && DADOS.competencia.nome) || 'competencia').replace(/\//g, '-') + '.csv';
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = nome;
-    document.body.appendChild(a); a.click(); a.remove();
-  }
-  $('bt-csv').addEventListener('click', exportarCSV);
-
-  iniciar('relatorio').then(carregarCompetencias).catch(() => {});
-</script>
+<script src="relatorio.js" defer></script>
 </body>
 </html>

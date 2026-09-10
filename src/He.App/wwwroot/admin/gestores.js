@@ -1,0 +1,169 @@
+  const comp = $('comp'), tb = $('tb'), vazio = $('vazio'), erro = $('erro');
+  const drawer = $('drawer'), qEl = $('q'), cands = $('cands'), buscaMsg = $('busca-msg');
+  let alvo = null;            // pessoa em processo de vínculo
+  let PESSOAS = [];
+  let emBusca = false;
+  const semVinculo = 'Sem vínculo';
+
+  function chipsNiveis(niveis) {
+    return (niveis || []).map(n => '<span class="lvl">' + esc(n) + '</span>').join('') || '<span class="muted">—</span>';
+  }
+
+  function renderPessoas(lista) {
+    PESSOAS = lista || [];
+    $('tcount').textContent = PESSOAS.length.toLocaleString('pt-BR') + ' pessoas-líder';
+    vazio.hidden = PESSOAS.length > 0;
+    vazio.innerHTML = PESSOAS.length ? '' :
+      '<b>Nenhuma pessoa-líder</b><br>Esta competência não possui diretores, gerentes ou supervisores no catálogo. Importe uma planilha com seções preenchidas.';
+    tb.innerHTML = PESSOAS.map(p => {
+      const vin = p.vinculo;
+      const st = p.status === 'vinculado'
+        ? '<span class="st ok">Vinculado</span>'
+        : '<span class="st off">' + semVinculo + '</span>';
+      const acao = vin
+        ? '<button type="button" class="btn danger mini" data-d="1" data-sid="' + esc(vin.sid) + '">Desvincular</button>'
+        : '<button type="button" class="btn mini" data-v="1">Vincular</button>';
+      return '<tr>' +
+        '<td><span class="pessoa">' + esc(p.pessoa || p.normNome) + '</span><span class="sub2">' + esc(p.area || '') + '</span></td>' +
+        '<td>' + chipsNiveis(p.niveis) + '</td>' +
+        '<td class="num">' + (p.numeroSecoes ?? 0).toLocaleString('pt-BR') + '</td>' +
+        '<td>' + (vin ? '<span class="vin">' + esc(vin.sam) + '</span>' : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + st + '</td>' +
+        '<td><div class="acts">' + acao + '</div></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function mostrarSemCompensa() {
+    tb.innerHTML = '';
+    $('tcount').textContent = '';
+    vazio.hidden = false;
+    vazio.innerHTML = '<b>Nenhuma competência cadastrada.</b><br>Importe uma planilha em <a class="link" href="import.html">Importar</a> para começar.';
+    $('tool-note').textContent = 'Nenhuma competência disponível.';
+  }
+
+  async function carregarCompetencias() {
+    const lista = await api('/api/competencias');
+    const cur = comp.value;
+    comp.innerHTML = lista.map(c => '<option value="' + c.id + '"' + (c.ativa ? ' data-ativa="1"' : '') + '>' + esc(c.nome) + '</option>').join('')
+      || '<option value="">—</option>';
+    if (lista.length === 0) { mostrarSemCompensa(); return; }
+    const ativa = lista.find(c => c.ativa);
+    const fromUrl = param('comp');
+    comp.value = lista.some(c => String(c.id) === fromUrl) ? fromUrl
+      : (lista.some(c => String(c.id) === cur) ? cur : (ativa ? ativa.id : lista[0].id));
+    await carregarPessoas();
+  }
+
+  async function carregarPessoas() {
+    aviso(erro, '', '');
+    const id = comp.value;
+    if (!id) { mostrarSemCompensa(); return; }
+    setParam('comp', id);
+    const nomeComp = comp.options[comp.selectedIndex]?.textContent || id;
+    $('tool-note').textContent = 'Pessoas-líder da competência ' + nomeComp + '.';
+    try {
+      const r = await api('/api/admin/pessoas' + qs({ competenciaId: id }));
+      renderPessoas(r.pessoas || []);
+    } catch (e) {
+      tb.innerHTML = '';
+      $('tcount').textContent = '';
+      vazio.hidden = false;
+      vazio.innerHTML = '<b>Não foi possível carregar as pessoas.</b><br>' + esc(msgDe(e) || 'Tente novamente.');
+    }
+  }
+
+  function fecharDrawer() { if (drawer.open) drawer.close(); alvo = null; qEl.value = ''; cands.innerHTML = ''; aviso(buscaMsg, '', ''); }
+
+  function abrirVincular(p) {
+    alvo = p;
+    $('drawer-who').textContent = (p.pessoa || p.normNome) + ' · ' + (p.area || '') + ' · ' + (p.niveis || []).join(' / ');
+    cands.innerHTML = '';
+    drawer.showModal();
+    aviso(buscaMsg, 'Busque o usuário no diretório pelo nome (mínimo 3 caracteres).', '');
+    qEl.focus();
+  }
+
+  async function buscarAD() {
+    const q = qEl.value.trim();
+    aviso(buscaMsg, '', '');
+    if (q.length < 3) { aviso(buscaMsg, 'Digite ao menos 3 caracteres para buscar.', 'err'); return; }
+    if (emBusca) return;
+    emBusca = true;
+    const bt = $('buscar'); bt.disabled = true;
+    try {
+      const r = await api('/api/admin/ad/search' + qs({ q }));
+      const res = r.resultados || [];
+      if (!res.length) { cands.innerHTML = '<div class="cards-empty">Nenhum usuário encontrado para “' + esc(q) + '”.</div>'; return; }
+      cands.innerHTML = res.map(c =>
+        '<div class="cand">' +
+          '<div class="dn">' + esc(c.displayName) + '<small>' + esc(c.sam) + '</small></div>' +
+          '<button type="button" class="btn mini" data-sel-sid="' + esc(c.sid) + '" data-sel-sam="' + esc(c.sam) + '" data-sel-dn="' + esc(c.displayName) + '">Selecionar</button>' +
+        '</div>').join('');
+    } catch (e) {
+      aviso(buscaMsg, (e.status === 429 ? 'Limite de buscas atingido. Aguarde cerca de 1 minuto e tente novamente.' : (msgDe(e) || 'Falha na busca ao diretório.')) , 'err');
+    } finally {
+      emBusca = false; bt.disabled = false;
+    }
+  }
+
+  async function vincular(bt) {
+    bt.disabled = true;
+    const body = { sid: bt.dataset.selSid, sam: bt.dataset.selSam, displayName: bt.dataset.selDn, normNome: alvo.normNome };
+    try {
+      await api('/api/admin/vinculos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      toast('Vínculo criado: ' + body.displayName + ' → ' + (alvo.pessoa || alvo.normNome) + '.', 'ok');
+      fecharDrawer();
+      await carregarPessoas();
+    } catch (e) {
+      if (e.status === 409) {
+        aviso(buscaMsg, msgDe(e) || 'SID ou nome já vinculado a outro gestor. Escolha outro candidato.', 'err');
+        cands.innerHTML = '';
+      } else {
+        aviso(buscaMsg, msgDe(e) || 'Não foi possível vincular. Tente novamente.', 'err');
+      }
+      bt.disabled = false;
+    }
+  }
+
+  async function desvincular(bt) {
+    const tr = bt.closest('tr');
+    const sam = (tr && tr.querySelector('.vin')) ? tr.querySelector('.vin').textContent : 'o gestor';
+    if (!confirm('Desvincular este gestor do AD?\n\nO acesso dele ao painel será revogado e os eventos deixarão de ser atribuídos. A operação fica registrada na auditoria.')) return;
+    bt.disabled = true;
+    try {
+      await api('/api/admin/vinculos/' + encodeURIComponent(bt.dataset.sid), { method: 'DELETE' });
+      toast('Gestor desvinculado.', 'ok');
+      await carregarPessoas();
+    } catch (e) {
+      aviso(erro, msgDe(e) || 'Não foi possível desvincular. Tente novamente.', 'err');
+      bt.disabled = false;
+    }
+  }
+
+  tb.addEventListener('click', e => {
+    const v = e.target.closest('button[data-v]');
+    const d = e.target.closest('button[data-d]');
+    if (v) {
+      const tr = v.closest('tr');
+      const idx = [...tb.querySelectorAll('tr')].indexOf(tr);
+      const p = PESSOAS[idx];
+      if (p) abrirVincular(p);
+    } else if (d) {
+      desvincular(d);
+    }
+  });
+
+  cands.addEventListener('click', e => {
+    const bt = e.target.closest('button[data-sel-sid]');
+    if (bt && alvo) vincular(bt);
+  });
+
+  $('buscar').addEventListener('click', buscarAD);
+  qEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); buscarAD(); } });
+  $('fechar').addEventListener('click', fecharDrawer);
+  drawer.addEventListener('click', e => { if (e.target === drawer) fecharDrawer(); });
+  $('recarregar').addEventListener('click', () => { if (comp.value) carregarPessoas(); else carregarCompetencias(); });
+  comp.addEventListener('change', carregarPessoas);
+
+  iniciar('gestores').then(carregarCompetencias).catch(() => {});

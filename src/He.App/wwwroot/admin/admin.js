@@ -42,10 +42,24 @@ const qs = (p) => {
   return s ? '?' + s : '';
 };
 
+const param = (k) => new URLSearchParams(location.search).get(k);
+function setParam(k, v) {
+  const u = new URLSearchParams(location.search);
+  if (v === null || v === undefined || v === '') u.delete(k); else u.set(k, v);
+  const s = u.toString();
+  history.replaceState(null, '', s ? '?' + s : location.pathname);
+}
+
 let _toastT = null;
 function toast(msg, tipo = 'info') {
   let el = $('toast');
-  if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
   el.textContent = msg || '';
   el.className = 'toast ' + tipo + (msg ? ' show' : '');
   clearTimeout(_toastT);
@@ -83,10 +97,10 @@ async function iniciar(pagina) {
   const dest = $('me');
   if (dest) {
     let h = me.displayName || me.sam
-      ? '<span style="font-weight:700">' + esc(me.displayName || me.sam) + '</span>'
+      ? '<span class="who">' + esc(me.displayName || me.sam) + '</span>'
       : '';
-    h += '<span style="opacity:.85">Auditoria</span>';
-    h += '<button type="button" id="sair" style="font:inherit;font-size:.74rem;font-weight:700;color:var(--teal-deep);background:#fff;border:none;border-radius:999px;padding:6px 14px;cursor:pointer">Sair</button>';
+    h += '<span class="role">Auditoria</span>';
+    h += '<button type="button" id="sair">Sair</button>';
     dest.innerHTML = h;
     const sair = $('sair');
     if (sair) sair.addEventListener('click', async () => {
@@ -95,7 +109,11 @@ async function iniciar(pagina) {
     });
   }
   if (pagina) {
-    document.querySelectorAll('.adm-nav a').forEach(a => a.classList.toggle('on', a.getAttribute('data-pag') === pagina));
+    document.querySelectorAll('.adm-nav a').forEach(a => {
+      const on = a.getAttribute('data-pag') === pagina;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
   }
   return me;
 }

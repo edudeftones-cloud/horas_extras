@@ -4,31 +4,38 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Horas Extras · Painel Executivo · Setembro/2026</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#EEF3F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C2026" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/chs-agir.png">
+<link rel="preload" href="fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-mono-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="painel.css">
 </head>
 <body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <header>
   <div class="hd-top">
-    <div>
-      <div class="hd-eyebrow">Gestão de Pessoas · Painel Executivo</div>
-      <h1>Horas Extras — Competência <span id="hd-comp">Setembro/2026</span></h1>
-      <div class="hd-period" id="hd-period">Período de apuração: 20/08/2026 a 19/09/2026</div>
+    <div class="hd-brand">
+      <img class="hd-logo" src="img/chs-agir-branca.png" alt="CHS e AGIR" width="181" height="64" decoding="async" fetchpriority="high">
+      <div class="hd-titles">
+        <div class="hd-eyebrow">Gestão de Pessoas · Painel Executivo</div>
+        <h1>Horas Extras — Competência <span id="hd-comp">Setembro/2026</span></h1>
+        <div class="hd-period" id="hd-period">Período de apuração: 20/08/2026 a 19/09/2026</div>
+      </div>
     </div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:10px">
+    <div class="hd-user">
       <div class="hd-badge" id="hd-total">—</div>
-      <div id="me" style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;color:#fff"></div>
+      <div id="me"></div>
     </div>
   </div>
-  <nav role="tablist">
-    <button class="on" data-pg="p1" role="tab">Visão Geral</button>
-    <button data-pg="p2" role="tab">Diretoria &amp; Gerência</button>
-    <button data-pg="p3" role="tab">Colaboradores</button>
+  <nav role="tablist" aria-label="Seções do painel">
+    <button class="on" id="tab-p1" data-pg="p1" role="tab" aria-selected="true" aria-controls="p1">Visão Geral</button>
+    <button id="tab-p2" data-pg="p2" role="tab" aria-selected="false" aria-controls="p2">Diretoria &amp; Gerência</button>
+    <button id="tab-p3" data-pg="p3" role="tab" aria-selected="false" aria-controls="p3">Colaboradores</button>
   </nav>
 </header>
 
-<main>
+<main id="conteudo" tabindex="-1">
   <div class="filters">
     <div class="f"><label for="fDir">Diretoria</label><select id="fDir"></select></div>
     <div class="f"><label for="fGer">Gerência</label><select id="fGer"></select></div>
@@ -42,29 +49,37 @@
     <div class="kpi"><div class="lbl">Total de horas extras</div><div class="val mono" id="k1">—</div><div class="sub" id="k1s"></div></div>
     <div class="kpi"><div class="lbl">Colaboradores com HE</div><div class="val mono" id="k2">—</div><div class="sub" id="k2s"></div></div>
     <div class="kpi"><div class="lbl">Média por colaborador</div><div class="val mono" id="k3">—</div><div class="sub">horas por colaborador no período</div></div>
-    <div class="kpi alert"><div class="lbl">Dia mais crítico</div><div class="val mono" id="k4">—</div><div class="sub" id="k4s"></div></div>
+    <div class="kpi alert" id="k4card" role="button" tabindex="0" aria-label="Abrir o dia mais crítico"><div class="lbl">Dia mais crítico</div><div class="val mono" id="k4">—</div><div class="sub" id="k4s"></div></div>
   </div>
 
-  <div class="card" id="detCard" style="display:none;margin-bottom:14px">
+  <div class="card hidden mb-4" id="detCard">
     <h3 id="detTitle">Detalhamento por data</h3>
     <div class="hint" id="detHint">Datas em que o colaborador realizou horas extras</div>
-    <div style="overflow-x:auto">
+    <div class="scrollx" tabindex="0" role="region" aria-label="Datas com horas extras do colaborador selecionado">
     <table>
+      <caption class="sr-only">Datas com horas extras do colaborador selecionado</caption>
       <thead><tr>
-        <th class="num">#</th>
-        <th>Data</th>
-        <th>Dia da semana</th>
-        <th class="num">Extra executado (HH:MM)</th>
-        <th class="num">Horas extras</th>
+        <th class="num" scope="col">#</th>
+        <th scope="col">Data</th>
+        <th scope="col">Dia da semana</th>
+        <th class="num" scope="col">Extra executado (HH:MM)</th>
+        <th class="num" scope="col">Horas extras</th>
       </tr></thead>
       <tbody id="detBody"></tbody>
     </table>
     </div>
-    <div class="hint" id="detFoot" style="margin-top:12px"></div>
+    <div class="hint mt-3" id="detFoot"></div>
   </div>
 
   <!-- PÁGINA 1 -->
-  <section class="page on" id="p1">
+  <section class="page on" id="p1" role="tabpanel" aria-labelledby="tab-p1">
+    <div class="card mb-4">
+      <h3>Régua de competência</h3>
+      <div class="hint">Intensidade de horas extras por dia do período · clique num dia para ver o resumo</div>
+      <div class="regua" id="regua" role="group" aria-label="Régua de dias da competência"></div>
+      <div class="regua-cap" id="reguaCap" aria-live="polite">Clique em um dia para ver o total.</div>
+      <div class="legend"><span><i class="sw sw-bar"></i>Dia útil</span><span><i class="sw sw-amber"></i>Fim de semana</span></div>
+    </div>
     <div class="grid2">
       <div class="card"><h3>Ranking das Diretorias</h3><div class="hint">Clique em uma barra para detalhar a diretoria</div><div class="rows" id="rkDir"></div></div>
       <div class="card"><h3>Ranking das Gerências</h3><div class="hint">Clique para detalhar · barras em laranja concentram acima de 15% do total filtrado</div><div class="rows" id="rkGer"></div></div>
@@ -73,12 +88,10 @@
       <div class="card"><h3>Ranking das Supervisões</h3><div class="hint">Top 10 do recorte atual</div><div class="rows" id="rkSup"></div></div>
       <div class="card"><h3>Top 10 colaboradores</h3><div class="hint">Maiores volumes individuais de horas extras</div><div class="rows" id="rkCol"></div></div>
     </div>
-    <div class="card"><h3>Evolução diária</h3><div class="hint">Total de horas extras por dia do período</div><div class="trend" id="trend"></div>
-      <div class="legend"><span><i style="background:var(--bar)"></i>Dia útil</span><span><i style="background:var(--amber)"></i>Fim de semana</span></div></div>
   </section>
 
   <!-- PÁGINA 2 -->
-  <section class="page" id="p2">
+  <section class="page" id="p2" role="tabpanel" aria-labelledby="tab-p2">
     <div class="grid2">
       <div class="card"><h3 id="t2g">Gerências da diretoria</h3><div class="hint">Clique para descer ao nível de supervisão</div><div class="rows" id="d2Ger"></div></div>
       <div class="card"><h3 id="t2s">Supervisões</h3><div class="hint">Clique para ver os colaboradores da supervisão</div><div class="rows" id="d2Sup"></div></div>
@@ -87,23 +100,24 @@
   </section>
 
   <!-- PÁGINA 3 -->
-  <section class="page" id="p3">
+  <section class="page" id="p3" role="tabpanel" aria-labelledby="tab-p3">
     <div class="card">
       <div class="tbar">
-        <input id="q" type="search" placeholder="Buscar por nome, chapa, gerência ou supervisão…" aria-label="Buscar colaborador">
+        <input id="q" type="search" placeholder="Buscar por nome, chapa, gerência ou supervisão…" aria-label="Buscar colaborador" autocomplete="off">
         <span class="tcount" id="tcount"></span>
       </div>
-      <div class="hint" style="margin:-4px 0 12px">Selecione um colaborador no filtro acima ou clique em uma linha para ver as datas das horas extras.</div>
-      <div style="overflow-x:auto">
+      <div class="hint hint-tight">Selecione um colaborador no filtro acima ou clique em uma linha para ver as datas das horas extras.</div>
+      <div class="scrollx" tabindex="0" role="region" aria-label="Colaboradores com horas extras na competência">
       <table>
+        <caption class="sr-only">Colaboradores com horas extras na competência</caption>
         <thead><tr>
-          <th data-k="rk" class="num">#</th>
-          <th data-k="n">Colaborador</th>
-          <th data-k="d">Diretoria</th>
-          <th data-k="g">Gerência</th>
-          <th data-k="s">Supervisão</th>
-          <th data-k="m" class="num">Horas extras</th>
-          <th data-k="pct" class="num">% do total</th>
+          <th class="num" scope="col">#</th>
+          <th scope="col" data-k="n" aria-sort="none"><button type="button">Colaborador</button></th>
+          <th scope="col" data-k="d" aria-sort="none"><button type="button">Diretoria</button></th>
+          <th scope="col" data-k="g" aria-sort="none"><button type="button">Gerência</button></th>
+          <th scope="col" data-k="s" aria-sort="none"><button type="button">Supervisão</button></th>
+          <th class="num" scope="col" data-k="m" aria-sort="descending"><button type="button">Horas extras</button></th>
+          <th class="num" scope="col" data-k="pct" aria-sort="none"><button type="button">% do total</button></th>
         </tr></thead>
         <tbody id="tb"></tbody>
       </table>
@@ -113,6 +127,50 @@
   </section>
 </main>
 <footer>Fonte: dados da competência ativa · Os filtros e o drill down (clique nas barras) atualizam todos os indicadores.</footer>
+
+<dialog id="diaDlg" class="dia-dlg" aria-labelledby="diaTitulo">
+  <div class="dia-head">
+    <div>
+      <div class="dia-eyebrow" id="diaDow"></div>
+      <h2 id="diaTitulo"></h2>
+    </div>
+    <div class="dia-nav">
+      <button id="diaPrev" type="button" class="dia-arrow" aria-label="Dia anterior">‹</button>
+      <button id="diaNext" type="button" class="dia-arrow" aria-label="Próximo dia">›</button>
+      <button id="diaFechar" type="button" class="dia-close">Fechar ✕</button>
+    </div>
+  </div>
+
+  <div class="kpis dia-kpis">
+    <div class="kpi"><div class="lbl">HE no dia</div><div class="val mono" id="dk1">—</div></div>
+    <div class="kpi"><div class="lbl">Colaboradores</div><div class="val mono" id="dk2">—</div></div>
+    <div class="kpi"><div class="lbl">Média por colaborador</div><div class="val mono" id="dk3">—</div></div>
+    <div class="kpi"><div class="lbl">% do período</div><div class="val mono" id="dk4">—</div></div>
+  </div>
+  <p class="dia-cmp" id="diaCmp" aria-live="polite"></p>
+
+  <div class="grid2">
+    <div class="card"><h3>Por supervisão</h3><div class="rows" id="diaSup"></div></div>
+    <div class="card"><h3>Por gerência</h3><div class="rows" id="diaGer"></div></div>
+  </div>
+  <div class="card">
+    <h3>Colaboradores do dia</h3>
+    <div class="hint">Clique em um colaborador para ver as datas das horas extras</div>
+    <div class="scrollx" tabindex="0" role="region" aria-label="Colaboradores com horas extras no dia selecionado">
+      <table>
+        <caption class="sr-only">Colaboradores com horas extras no dia selecionado</caption>
+        <thead><tr>
+          <th class="num" scope="col">#</th>
+          <th scope="col">Colaborador</th>
+          <th scope="col">Supervisão</th>
+          <th scope="col">Gerência</th>
+          <th class="num" scope="col">Horas extras</th>
+        </tr></thead>
+        <tbody id="diaTb"></tbody>
+      </table>
+    </div>
+  </div>
+</dialog>
 
 <script src="painel.js" defer></script>
 </body>

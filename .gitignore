@@ -18,3 +18,5 @@ keys/
 .env
 .env.*
 !.env.exemplo
+deploy/docker-compose.dev.yml
+referencias/

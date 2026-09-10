@@ -13,6 +13,9 @@ async function api(url, opt = {}) {
   return r.json();
 }
 
+const REDUZ_MOVIMENTO = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rolarTopo = () => window.scrollTo({ top: 0, behavior: REDUZ_MOVIMENTO ? 'auto' : 'smooth' });
+
 let ultimaAcao = 0;
 async function beacon(tipo, extra = {}) {
   const agora = Date.now();
@@ -33,15 +36,22 @@ addEventListener('pagehide', () => beacon('heartbeat'));
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const INTL_NUM = new Intl.NumberFormat('pt-BR');
+const INTL_DOW = new Intl.DateTimeFormat('pt-BR', { weekday: 'long' });
+const pad2 = n => String(n).padStart(2, '0');
+const isoParaData = iso => { const p = String(iso || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; };
+const fmtDataBR = d => d ? pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear() : '';
+const fmtDiaMes = d => pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1);
+
 function pintarIdentidade(me) {
   const nome = esc(me.displayName || me.sam || '');
   const rotulo = me.papel === 'auditor' ? 'Auditoria' : esc(me.area || '');
-  let h = nome ? '<span style="font-weight:700">' + nome + '</span>' : '';
-  if (rotulo) h += '<span style="opacity:.85">' + rotulo + '</span>';
+  let h = nome ? '<span class="who">' + nome + '</span>' : '';
+  if (rotulo) h += '<span class="role">' + rotulo + '</span>';
   if (me.papel === 'auditor') {
-    h += '<a href="admin/import.html" style="color:#9CC8D1;text-decoration:none;font-weight:600;border-bottom:1px dotted rgba(255,255,255,.45)">Administração</a>';
+    h += '<a href="admin/import.html">Administração</a>';
   }
-  h += '<button type="button" id="sair" style="font:inherit;font-size:.74rem;font-weight:700;color:var(--teal-deep);background:#fff;border:none;border-radius:999px;padding:6px 14px;cursor:pointer">Sair</button>';
+  h += '<button type="button" id="sair">Sair</button>';
   $('me').innerHTML = h;
   $('sair').addEventListener('click', async () => {
     try {
@@ -53,13 +63,12 @@ function pintarIdentidade(me) {
 
 function pintarCompetencia(c) {
   if (!c) return;
-  const f = iso => { if (!iso) return ''; const p = String(iso).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; };
   const nome = c.nome || '';
   const comp = $('hd-comp');
   if (comp && nome) comp.textContent = nome;
   if (nome) document.title = 'Horas Extras · Painel Executivo · ' + nome;
   const periodo = $('hd-period');
-  if (periodo) periodo.textContent = 'Período de apuração: ' + f(c.periodoInicio) + ' a ' + f(c.periodoFim);
+  if (periodo) periodo.textContent = 'Período de apuração: ' + fmtDataBR(isoParaData(c.periodoInicio)) + ' a ' + fmtDataBR(isoParaData(c.periodoFim));
 }
 
 let DATA = null;
@@ -75,18 +84,22 @@ async function init() {
   C = DATA.collabs || [];
   R = DATA.rows || [];
   pintarCompetencia(DATA.competencia);
+  lerUrl();
   render();
+  if (diaAtual) abrirDia(diaAtual);
 }
 
 const WK = new Set(['Sábado', 'Domingo']);
-
 const $ = id => document.getElementById(id);
 const fmtHM = m => { m = Math.round(m); return Math.floor(m / 60).toLocaleString('pt-BR') + 'h' + String(m % 60).padStart(2, '0'); };
-const fmtColon = m => { m = Math.round(m); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const fmtColon = m => { m = Math.round(m); return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60); };
 const fmtH = m => (m / 60).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 let F = { d: '', g: '', s: '', c: '' };
+let diaAtual = '';
+let diaCritico = '';
 let detAberto = false;
+let aba = 'p1';
 
 function options(sel, vals, placeholder) {
   const cur = sel.value;
@@ -118,17 +131,171 @@ function groupSum(rows, keyFn) {
   rows.forEach(r => { const k = keyFn(C[r[0]]); m.set(k, (m.get(k) || 0) + r[3]); });
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
+
+/* Nível mais alto de cada pessoa (diretor > gerente > supervisor), como no rótulo da área.
+   Evita que um diretor apareça também no ranking das gerências (e assim por diante). */
+let PAPEIS = null;
+function papeis() {
+  if (PAPEIS) return PAPEIS;
+  const dirs = new Set(), gers = new Set(), sups = new Set();
+  C.forEach(c => { if (c[4]) dirs.add(c[4]); if (c[3]) gers.add(c[3]); if (c[2]) sups.add(c[2]); });
+  PAPEIS = { dirs, gers, sups };
+  return PAPEIS;
+}
+function papelDe(nome) {
+  const p = papeis();
+  if (p.dirs.has(nome)) return 'diretor';
+  if (p.gers.has(nome)) return 'gerente';
+  if (p.sups.has(nome)) return 'supervisor';
+  return '';
+}
+const NIVEIS = { dir: { idx: 4, papel: 'diretor' }, ger: { idx: 3, papel: 'gerente' }, sup: { idx: 2, papel: 'supervisor' } };
+function grupoNivel(rows, nivel) {
+  const { idx, papel } = NIVEIS[nivel];
+  const m = new Map();
+  rows.forEach(r => {
+    const nome = C[r[0]][idx];
+    if (!nome || papelDe(nome) !== papel) return;
+    m.set(nome, (m.get(nome) || 0) + r[3]);
+  });
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
 function bars(el, arr, total, { limit = 10, onClick = null, hotPct = 0 } = {}) {
   el.innerHTML = '';
   if (!arr.length) { el.innerHTML = '<div class="empty">Sem dados para o recorte selecionado.</div>'; return; }
   const max = arr[0][1];
   arr.slice(0, limit).forEach(([k, v]) => {
     const b = document.createElement(onClick ? 'button' : 'div');
+    if (onClick) b.type = 'button';
     b.className = 'brow' + (onClick ? '' : ' static') + ((hotPct && v / total >= hotPct) ? ' hot' : '');
-    b.innerHTML = `<span class="nm" title="${k}">${k}</span><span class="tk"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span><span class="hv mono">${fmtHM(v)}</span>`;
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.title = k;
+    nm.textContent = k;
+    const tk = document.createElement('span');
+    tk.className = 'tk';
+    const i = document.createElement('i');
+    i.style.width = (v / max * 100).toFixed(1) + '%';   // CSSOM (CSP permite; style inline não)
+    tk.appendChild(i);
+    const hv = document.createElement('span');
+    hv.className = 'hv mono';
+    hv.textContent = fmtHM(v);
+    b.append(nm, tk, hv);
     if (onClick) b.addEventListener('click', () => onClick(k));
     el.appendChild(b);
   });
+}
+
+/* ---------- régua de competência ---------- */
+function diasDoPeriodo() {
+  const comp = DATA && DATA.competencia;
+  if (!comp) return [];
+  const ini = isoParaData(comp.periodoInicio), fim = isoParaData(comp.periodoFim);
+  if (!ini || !fim) return [];
+  const out = [];
+  for (let d = new Date(ini); d <= fim; d.setDate(d.getDate() + 1)) out.push({ key: fmtDiaMes(d), date: new Date(d) });
+  return out;
+}
+
+/* ---------- painel do dia ---------- */
+function abrirDia(key) {
+  const dias = diasDoPeriodo();
+  if (!dias.some(x => x.key === key)) return;
+  diaAtual = key;
+  renderDia();
+  const dlg = $('diaDlg');
+  if (!dlg.open) dlg.showModal();
+  beacon('view', { recorte: 'dia=' + key });
+  syncUrl();
+}
+
+function fecharDia() {
+  const dlg = $('diaDlg');
+  if (dlg.open) dlg.close();
+}
+
+function moverDia(passo) {
+  const dias = diasDoPeriodo();
+  const i = dias.findIndex(x => x.key === diaAtual);
+  const j = i + passo;
+  if (i < 0 || j < 0 || j >= dias.length) return;
+  diaAtual = dias[j].key;
+  renderDia();
+  beacon('view', { recorte: 'dia=' + diaAtual });
+  syncUrl();
+}
+
+function renderDia() {
+  const dias = diasDoPeriodo();
+  const idx = dias.findIndex(x => x.key === diaAtual);
+  const info = dias[idx];
+  if (!info) return;
+
+  const todas = filteredRows();
+  const rows = todas.filter(r => r[1] === diaAtual);
+  const total = rows.reduce((a, r) => a + r[3], 0);
+  const nCol = new Set(rows.map(r => r[0])).size;
+  const totalPeriodo = todas.reduce((a, r) => a + r[3], 0);
+  const nDias = new Set(todas.map(r => r[1])).size || 1;
+  const mediaDia = totalPeriodo / nDias;
+  const pct = totalPeriodo ? total / totalPeriodo : 0;
+
+  const dow = INTL_DOW.format(info.date);
+  const wk = info.date.getDay() === 0 || info.date.getDay() === 6;
+  $('diaTitulo').textContent = info.key + '/' + info.date.getFullYear();
+  $('diaDow').textContent = (wk ? 'Fim de semana · ' : '') + dow.charAt(0).toUpperCase() + dow.slice(1);
+  $('diaPrev').disabled = idx <= 0;
+  $('diaNext').disabled = idx >= dias.length - 1;
+
+  $('dk1').textContent = fmtHM(total);
+  $('dk2').textContent = INTL_NUM.format(nCol);
+  $('dk3').textContent = nCol ? fmtH(total / nCol) + 'h' : '—';
+  $('dk4').textContent = (pct * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+
+  if (nCol) {
+    const delta = mediaDia ? (total - mediaDia) / mediaDia : 0;
+    const sinal = delta >= 0 ? '+' : '−';
+    $('diaCmp').textContent = `${sinal}${Math.abs(delta * 100).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% vs. média dos dias com HE (${fmtHM(mediaDia)})`;
+  } else {
+    $('diaCmp').textContent = 'Sem horas extras neste dia.';
+  }
+
+  bars($('diaSup'), grupoNivel(rows, 'sup'), total, { limit: 8 });
+  bars($('diaGer'), grupoNivel(rows, 'ger'), total, { limit: 8 });
+
+  const lista = rows.map(r => { const c = C[r[0]]; return { nome: c[1], chapa: c[0], sup: c[2], ger: c[3], m: r[3] }; })
+    .sort((a, b) => b.m - a.m);
+  $('diaTb').innerHTML = lista.map((x, i) => `<tr class="row-click" data-c="${esc(x.nome)}">
+    <td class="num"><span class="pos">${i + 1}º</span></td>
+    <td><strong>${esc(x.nome)}</strong><br><span class="cell-sub">Chapa ${esc(x.chapa)}</span></td>
+    <td>${esc(x.sup)}</td><td>${esc(x.ger)}</td>
+    <td class="num mono"><strong>${fmtHM(x.m)}</strong></td>
+  </tr>`).join('') || '<tr><td colspan="5" class="empty">Sem horas extras neste dia.</td></tr>';
+}
+
+function buildRegua(rows) {
+  const el = $('regua');
+  el.innerHTML = '';
+  const dias = diasDoPeriodo();
+  if (!dias.length) return;
+  const byDay = new Map();
+  rows.forEach(r => byDay.set(r[1], (byDay.get(r[1]) || 0) + r[3]));
+  const max = Math.max(...dias.map(x => byDay.get(x.key) || 0), 1);
+  dias.forEach(({ key, date: dt }) => {
+    const v = byDay.get(key) || 0;
+    const dow = dt.getDay();
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dia' + ((dow === 0 || dow === 6) ? ' wk' : '');
+    b.style.setProperty('--i', (v / max).toFixed(3));
+    const colabs = new Set(rows.filter(r => r[1] === key).map(r => r[0])).size;
+    b.setAttribute('aria-label', `${key}, ${INTL_DOW.format(dt)}, ${fmtHM(v)}, ${INTL_NUM.format(colabs)} colaborador(es)`);
+    b.title = `${key} · ${INTL_DOW.format(dt)} · ${fmtHM(v)}`;
+    b.setAttribute('aria-pressed', String(key === diaAtual));
+    b.addEventListener('click', () => abrirDia(key));
+    el.appendChild(b);
+  });
+  if (!diaAtual) $('reguaCap').textContent = 'Clique em um dia para abrir o painel do dia.';
 }
 
 function render() {
@@ -139,8 +306,8 @@ function render() {
 
   $('hd-total').textContent = fmtHM(total) + ' acumuladas';
   $('k1').textContent = fmtHM(total);
-  $('k1s').textContent = rows.length.toLocaleString('pt-BR') + ' lançamentos no período';
-  $('k2').textContent = nCol.toLocaleString('pt-BR');
+  $('k1s').textContent = INTL_NUM.format(rows.length) + ' lançamentos no período';
+  $('k2').textContent = INTL_NUM.format(nCol);
   $('k2s').textContent = F.d || F.g || F.s || F.c ? 'no recorte filtrado' : 'em toda a instituição';
   $('k3').textContent = nCol ? fmtH(total / nCol) + 'h' : '—';
 
@@ -152,31 +319,24 @@ function render() {
   });
   if (days.length) {
     const top = [...days].sort((a, b) => b[1] - a[1])[0];
+    diaCritico = top[0];
     $('k4').textContent = top[0];
     $('k4s').textContent = fmtHM(top[1]) + ' concentradas neste dia';
-  } else { $('k4').textContent = '—'; $('k4s').textContent = ''; }
+  } else { diaCritico = ''; $('k4').textContent = '—'; $('k4s').textContent = ''; }
+
+  buildRegua(rows);
 
   // página 1
-  bars($('rkDir'), groupSum(rows, c => c[4]), total, { limit: 6, onClick: k => { F.d = k; F.g = F.s = F.c = ''; render(); go('p2'); } });
-  bars($('rkGer'), groupSum(rows, c => c[3]), total, { limit: 12, hotPct: .15, onClick: k => { F.g = k; F.s = F.c = ''; const d = C.find(c => c[3] === k); if (d) F.d = d[4]; render(); go('p2'); } });
-  bars($('rkSup'), groupSum(rows, c => c[2]), total, { limit: 10, onClick: k => { F.s = k; F.c = ''; const d = C.find(c => c[2] === k && (!F.g || c[3] === F.g)); if (d) { F.g = d[3]; F.d = d[4]; } render(); go('p2'); } });
+  bars($('rkDir'), grupoNivel(rows, 'dir'), total, { limit: 6, onClick: k => { F.d = k; F.g = F.s = F.c = ''; render(); go('p2'); } });
+  bars($('rkGer'), grupoNivel(rows, 'ger'), total, { limit: 12, hotPct: .15, onClick: k => { F.g = k; F.s = F.c = ''; const d = C.find(c => c[3] === k); if (d) F.d = d[4]; render(); go('p2'); } });
+  bars($('rkSup'), grupoNivel(rows, 'sup'), total, { limit: 10, onClick: k => { F.s = k; F.c = ''; const d = C.find(c => c[2] === k && (!F.g || c[3] === F.g)); if (d) { F.g = d[3]; F.d = d[4]; } render(); go('p2'); } });
   bars($('rkCol'), groupSum(rows, c => c[1]), total, { limit: 10, onClick: k => { F.c = k; render(); go('p3'); } });
-
-  // trend
-  const tr = $('trend'); tr.innerHTML = '';
-  const tmax = Math.max(...days.map(d => d[1]), 1);
-  days.forEach(([dt, v]) => {
-    const wd = rows.find(r => r[1] === dt)?.[2] || '';
-    const col = document.createElement('div'); col.className = 'tcol';
-    col.innerHTML = `<span class="tv mono">${fmtH(v)}</span><div class="bar${WK.has(wd) ? ' wk' : ''}" style="height:${Math.max(2, v / tmax * 88)}%" title="${dt} · ${fmtHM(v)}"></div><span class="dt">${dt}</span>`;
-    tr.appendChild(col);
-  });
 
   // página 2
   $('t2g').textContent = F.d ? 'Gerências — ' + F.d.split(' ')[0] + ' ' + (F.d.split(' ')[1] || '') : 'Gerências (todas as diretorias)';
   $('t2s').textContent = F.g ? 'Supervisões — ' + F.g : 'Supervisões do recorte';
-  bars($('d2Ger'), groupSum(rows, c => c[3]), total, { limit: 12, hotPct: .15, onClick: k => { F.g = k; F.s = F.c = ''; const d = C.find(c => c[3] === k); if (d) F.d = d[4]; render(); } });
-  bars($('d2Sup'), groupSum(rows, c => c[2]), total, { limit: 12, onClick: k => { F.s = k; F.c = ''; render(); } });
+  bars($('d2Ger'), grupoNivel(rows, 'ger'), total, { limit: 12, hotPct: .15, onClick: k => { F.g = k; F.s = F.c = ''; const d = C.find(c => c[3] === k); if (d) F.d = d[4]; render(); } });
+  bars($('d2Sup'), grupoNivel(rows, 'sup'), total, { limit: 12, onClick: k => { F.s = k; F.c = ''; render(); } });
   $('t2c').textContent = (F.s ? 'Supervisão ' + F.s + ' · ' : '') + 'Top 15 por horas extras';
   bars($('d2Col'), groupSum(rows, c => c[1]), total, { limit: 15, onClick: k => { F.c = k; render(); go('p3'); } });
 
@@ -184,11 +344,13 @@ function render() {
   buildTable(rows, total);
   buildDetail(rows);
   $('crumb').innerHTML = (F.d || F.g || F.s || F.c)
-    ? 'Recorte ativo: ' + ['Diretoria <b>' + F.d + '</b>', 'Gerência <b>' + F.g + '</b>', 'Supervisão <b>' + F.s + '</b>', 'Colaborador <b>' + F.c + '</b>'].filter((x, i) => [F.d, F.g, F.s, F.c][i]).join(' › ')
+    ? 'Recorte ativo: ' + ['Diretoria <b>' + esc(F.d) + '</b>', 'Gerência <b>' + esc(F.g) + '</b>', 'Supervisão <b>' + esc(F.s) + '</b>', 'Colaborador <b>' + esc(F.c) + '</b>'].filter((x, i) => [F.d, F.g, F.s, F.c][i]).join(' › ')
     : 'Exibindo todos os dados da instituição. Use os filtros ou clique nas barras para detalhar.';
+  syncUrl();
+  if (diaAtual && $('diaDlg').open) renderDia();
 }
 
-/* ---- tabela ---- */
+/* ---------- tabela ---------- */
 let sortK = 'm', sortAsc = false, pg = 0; const PER = 25;
 function buildTable(rows, total) {
   const agg = groupSum(rows, c => c.join('|'));
@@ -196,26 +358,29 @@ function buildTable(rows, total) {
   const q = $('q').value.trim().toLowerCase();
   if (q) list = list.filter(x => (x.n + ' ' + x.chapa + ' ' + x.g + ' ' + x.s + ' ' + x.d).toLowerCase().includes(q));
   list.sort((a, b) => { const A = a[sortK], B = b[sortK]; return (typeof A === 'string' ? A.localeCompare(B) : A - B) * (sortAsc ? 1 : -1); });
-  // rank by hours desc regardless of sort
   const rank = new Map(); [...list].sort((a, b) => b.m - a.m).forEach((x, i) => rank.set(x.chapa + x.n, i + 1));
   const pages = Math.max(1, Math.ceil(list.length / PER)); pg = Math.min(pg, pages - 1);
   const slice = list.slice(pg * PER, pg * PER + PER);
-  $('tb').innerHTML = slice.map(x => `<tr data-c="${x.n}" style="cursor:pointer">
+  $('tb').innerHTML = slice.map(x => `<tr class="row-click" data-c="${esc(x.n)}">
     <td class="num"><span class="pos">${rank.get(x.chapa + x.n)}º</span></td>
-    <td><strong>${x.n}</strong><br><span style="color:var(--ink-3);font-size:.7rem">Chapa ${x.chapa}</span></td>
-    <td>${x.d}</td><td>${x.g}</td><td>${x.s}</td>
+    <td><strong>${esc(x.n)}</strong><br><span class="cell-sub">Chapa ${esc(x.chapa)}</span></td>
+    <td>${esc(x.d)}</td><td>${esc(x.g)}</td><td>${esc(x.s)}</td>
     <td class="num mono"><strong>${fmtHM(x.m)}</strong></td>
     <td class="num">${x.pct >= 0.01 ? '<span class="pill">' + (x.pct * 100).toFixed(1).replace('.', ',') + '%</span>' : (x.pct * 100).toFixed(2).replace('.', ',') + '%'}</td>
   </tr>`).join('') || '<tr><td colspan="7" class="empty">Nenhum colaborador encontrado para a busca.</td></tr>';
-  $('tcount').textContent = list.length.toLocaleString('pt-BR') + ' colaboradores';
+  $('tcount').textContent = INTL_NUM.format(list.length) + ' colaboradores';
   $('pinfo').textContent = 'Página ' + (pg + 1) + ' de ' + pages;
   $('prev').disabled = pg === 0; $('next').disabled = pg >= pages - 1;
+  document.querySelectorAll('th[data-k]').forEach(th => {
+    const k = th.dataset.k;
+    th.setAttribute('aria-sort', k === sortK ? (sortAsc ? 'ascending' : 'descending') : 'none');
+  });
 }
-/* ---- detalhamento por data (por colaborador) ---- */
+/* ---------- detalhamento por data (por colaborador) ---------- */
 function buildDetail(rows) {
   const card = $('detCard');
-  if (!F.c) { card.style.display = 'none'; detAberto = false; return; }
-  card.style.display = '';
+  if (!F.c) { card.classList.add('hidden'); detAberto = false; return; }
+  card.classList.remove('hidden');
   if (!detAberto) { detAberto = true; beacon('view', { recorte: F.c }); }
   const list = rows.slice().sort((a, b) => {
     const [da, ma] = a[1].split('/'), [db, mb] = b[1].split('/');
@@ -226,20 +391,20 @@ function buildDetail(rows) {
   const ano = (DATA && DATA.competencia && String(DATA.competencia.periodoInicio).slice(0, 4)) || '2026';
   $('detTitle').textContent = 'Detalhamento por data — ' + F.c;
   $('detHint').innerHTML = c
-    ? 'Chapa ' + c[0] + ' · Supervisão <b>' + c[2] + '</b> · Gerência <b>' + c[3] + '</b> · Diretoria <b>' + c[4] + '</b>'
+    ? 'Chapa ' + esc(c[0]) + ' · Supervisão <b>' + esc(c[2]) + '</b> · Gerência <b>' + esc(c[3]) + '</b> · Diretoria <b>' + esc(c[4]) + '</b>'
     : 'Datas em que o colaborador realizou horas extras';
   $('detBody').innerHTML = list.map((r, i) => `<tr class="static">
     <td class="num"><span class="pos">${i + 1}º</span></td>
     <td class="mono">${r[1]}/${ano}</td>
-    <td>${r[2]}${WK.has(r[2]) ? ' <span class="pill">Fim de semana</span>' : ''}</td>
+    <td>${esc(r[2])}${WK.has(r[2]) ? ' <span class="pill">Fim de semana</span>' : ''}</td>
     <td class="num mono">${fmtColon(r[3])}</td>
     <td class="num mono"><strong>${fmtHM(r[3])}</strong></td>
   </tr>`).join('') || '<tr><td colspan="5" class="empty">Sem lançamentos de horas extras no recorte.</td></tr>';
-  $('detFoot').innerHTML = '<b>' + list.length + '</b> dia(s) com horas extras · total acumulado <b>' + fmtHM(total) + '</b>';
+  $('detFoot').innerHTML = '<b>' + INTL_NUM.format(list.length) + '</b> dia(s) com horas extras · total acumulado <b>' + fmtHM(total) + '</b>';
 }
 
-document.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => {
-  const k = th.dataset.k; if (k === 'rk') return;
+document.querySelectorAll('th[data-k] button').forEach(btn => btn.addEventListener('click', () => {
+  const th = btn.closest('th'); const k = th.dataset.k; if (k === 'rk') return;
   if (sortK === k) sortAsc = !sortAsc; else { sortK = k; sortAsc = (k !== 'm' && k !== 'pct'); }
   pg = 0; render();
 }));
@@ -250,24 +415,84 @@ $('tb').addEventListener('click', e => {
   const c = C.find(x => x[1] === F.c);
   if (c) { F.s = c[2]; F.g = c[3]; F.d = c[4]; }
   pg = 0; render();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  rolarTopo();
 });
 $('q').addEventListener('input', () => { pg = 0; render(); });
 $('prev').addEventListener('click', () => { pg--; render(); });
 $('next').addEventListener('click', () => { pg++; render(); });
 
-/* ---- navegação / filtros ---- */
+/* ---------- painel do dia: interações ---------- */
+$('diaPrev').addEventListener('click', () => moverDia(-1));
+$('diaNext').addEventListener('click', () => moverDia(1));
+$('diaFechar').addEventListener('click', fecharDia);
+$('diaDlg').addEventListener('click', e => { if (e.target === $('diaDlg')) fecharDia(); });
+$('diaDlg').addEventListener('close', () => {
+  diaAtual = '';
+  document.querySelectorAll('#regua .dia').forEach(d => d.setAttribute('aria-pressed', 'false'));
+  $('reguaCap').textContent = 'Clique em um dia para abrir o painel do dia.';
+  syncUrl();
+});
+$('diaTb').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-c]');
+  if (!tr) return;
+  F.c = tr.dataset.c;
+  const c = C.find(x => x[1] === F.c);
+  if (c) { F.s = c[2]; F.g = c[3]; F.d = c[4]; }
+  fecharDia();
+  pg = 0; render(); go('p3');
+});
+$('k4card').addEventListener('click', () => { if (diaCritico) abrirDia(diaCritico); });
+$('k4card').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (diaCritico) abrirDia(diaCritico); } });
+
+/* ---------- navegação / filtros ---------- */
 function go(id) {
+  aba = id;
   beacon('tab', { pagina: id });
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.pg === id));
+  document.querySelectorAll('nav button[data-pg]').forEach(b => {
+    const on = b.dataset.pg === id;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === id));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  rolarTopo();
+  syncUrl();
 }
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => go(b.dataset.pg)));
+document.querySelectorAll('nav button[data-pg]').forEach(b => b.addEventListener('click', () => go(b.dataset.pg)));
 $('fDir').addEventListener('change', e => { F.d = e.target.value; F.g = F.s = F.c = ''; beacon('filter'); render(); });
 $('fGer').addEventListener('change', e => { F.g = e.target.value; F.s = F.c = ''; if (F.g) { const d = C.find(c => c[3] === F.g); if (d) F.d = d[4]; } beacon('filter'); render(); });
 $('fSup').addEventListener('change', e => { F.s = e.target.value; F.c = ''; beacon('filter'); render(); });
 $('fCol').addEventListener('change', e => { F.c = e.target.value; beacon('filter'); render(); });
 $('clear').addEventListener('click', () => { F = { d: '', g: '', s: '', c: '' }; $('q').value = ''; pg = 0; beacon('filter'); render(); });
+
+/* ---------- estado na URL ---------- */
+function syncUrl() {
+  const u = new URLSearchParams();
+  if (aba !== 'p1') u.set('aba', aba);
+  if (F.d) u.set('dir', F.d);
+  if (F.g) u.set('ger', F.g);
+  if (F.s) u.set('sup', F.s);
+  if (F.c) u.set('col', F.c);
+  if (diaAtual) u.set('dia', diaAtual);
+  if (pg > 0) u.set('pg', pg + 1);
+  const q = $('q').value.trim();
+  if (q) u.set('q', q);
+  const s = u.toString();
+  history.replaceState(null, '', s ? '?' + s : location.pathname);
+}
+function lerUrl() {
+  const u = new URLSearchParams(location.search);
+  F.d = u.get('dir') || '';
+  F.g = u.get('ger') || '';
+  F.s = u.get('sup') || '';
+  F.c = u.get('col') || '';
+  diaAtual = u.get('dia') || '';
+  const q = u.get('q') || '';
+  if (q) $('q').value = q;
+  const p = parseInt(u.get('pg') || '1', 10);
+  pg = (Number.isFinite(p) && p > 0) ? p - 1 : 0;
+  const a = u.get('aba');
+  if (a === 'p2' || a === 'p3') aba = a;
+  if (aba !== 'p1') go(aba);
+}
 
 init().catch(() => { });
