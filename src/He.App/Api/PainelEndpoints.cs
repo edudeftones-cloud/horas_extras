@@ -52,12 +52,29 @@ public static class PainelEndpoints
                 });
             });
 
-        app.MapGet("/api/dados", async (ICurrentUser cu, HeStore store, IAuthorizationService authz,
+        app.MapGet("/api/painel/competencias", async (HttpContext ctx, HeStore store) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+                var lista = await store.ListarAsync();
+                return Results.Ok(lista.Select(c => new
+                {
+                    c.Id,
+                    c.Nome,
+                    c.PeriodoInicio,
+                    c.PeriodoFim,
+                    c.Ativa
+                }));
+            });
+
+        app.MapGet("/api/dados", async (int? competenciaId, ICurrentUser cu, HeStore store, IAuthorizationService authz,
                 HttpContext ctx) =>
             {
                 ctx.Response.Headers.CacheControl = "no-store";
 
-                var ativa = await store.AtivaAsync();
+                // Competência selecionada no painel (default: a ativa).
+                var ativa = competenciaId is null
+                    ? await store.AtivaAsync()
+                    : await store.PorIdAsync(competenciaId.Value);
                 if (ativa is null)
                     return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
 

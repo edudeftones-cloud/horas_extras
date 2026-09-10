@@ -38,4 +38,10 @@ test.describe('painel', () => {
     expect(Math.max(...larguras)).toBeGreaterThan(100);
     expect(new Set(larguras).size).toBeGreaterThan(1);
   });
+
+  test('filtro de competência carrega as opções', async ({ page }) => {
+    await loginPainel(page, 'admin');
+    await expect(page.locator('#fComp option')).not.toHaveCount(0);
+    await expect(page.locator('#fComp')).not.toBeDisabled();
+  });
 });

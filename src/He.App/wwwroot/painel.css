@@ -116,7 +116,7 @@ main{max-width:var(--maxw);margin:0 auto;padding:var(--sp-5) var(--sp-8) var(--s
 main:focus{outline:none}
 
 /* ---------- filtros ---------- */
-.filters{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--e1);padding:var(--sp-4);display:grid;grid-template-columns:repeat(4,1fr) auto;gap:var(--sp-3);align-items:end;margin-bottom:var(--sp-5)}
+.filters{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--e1);padding:var(--sp-4);display:grid;grid-template-columns:repeat(5,1fr) auto;gap:var(--sp-3);align-items:end;margin-bottom:var(--sp-5)}
 .f label{display:block;font-size:var(--fs-label);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:5px}
 .f select,.f input{width:100%;font:inherit;font-size:var(--fs-body);padding:9px var(--sp-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);cursor:pointer}
 #clear{font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--teal);background:none;border:1px solid var(--line);border-radius:var(--r-md);padding:9px var(--sp-4);cursor:pointer;white-space:nowrap;min-height:44px}

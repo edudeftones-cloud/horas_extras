@@ -74,18 +74,39 @@ function pintarCompetencia(c) {
 let DATA = null;
 let C = [];
 let R = [];
+let COMPETENCIAS = [];
+let compSel = null;
+
+async function carregarDados(id) {
+  const dados = await api(id ? '/api/dados?competenciaId=' + encodeURIComponent(id) : '/api/dados');
+  if (!dados) return;
+  DATA = dados;
+  C = DATA.collabs || [];
+  R = DATA.rows || [];
+  PAPEIS = null;
+  pintarCompetencia(DATA.competencia);
+  render();
+}
+
+function preencherCompetencias() {
+  const sel = $('fComp');
+  if (!sel) return;
+  if (!COMPETENCIAS.length) { sel.innerHTML = ''; sel.disabled = true; return; }
+  const ativa = COMPETENCIAS.find(c => c.ativa) || COMPETENCIAS[0];
+  if (!COMPETENCIAS.some(c => String(c.id) === String(compSel))) compSel = String(ativa.id);
+  sel.innerHTML = COMPETENCIAS.map(c =>
+    `<option value="${c.id}"${String(c.id) === String(compSel) ? ' selected' : ''}>${esc(c.nome)}${c.ativa ? ' (ativa)' : ''}</option>`
+  ).join('');
+}
 
 async function init() {
   const me = await api('/api/me');
   pintarIdentidade(me);
   if (me.papel === 'semVinculo') { location.href = 'sem-acesso.html'; return; }
-  DATA = await api('/api/dados');
-  if (!DATA) return;
-  C = DATA.collabs || [];
-  R = DATA.rows || [];
-  pintarCompetencia(DATA.competencia);
+  try { COMPETENCIAS = await api('/api/painel/competencias'); } catch (e) { COMPETENCIAS = []; }
   lerUrl();
-  render();
+  preencherCompetencias();
+  await carregarDados(compSel);
   if (diaAtual) abrirDia(diaAtual);
 }
 
@@ -459,6 +480,14 @@ function go(id) {
 }
 document.querySelectorAll('nav button[data-pg]').forEach(b => b.addEventListener('click', () => go(b.dataset.pg)));
 $('fDir').addEventListener('change', e => { F.d = e.target.value; F.g = F.s = F.c = ''; beacon('filter'); render(); });
+$('fComp').addEventListener('change', async e => {
+  compSel = e.target.value;
+  F = { d: '', g: '', s: '', c: '' };
+  diaAtual = ''; detAberto = false; pg = 0;
+  beacon('filter');
+  await carregarDados(compSel);
+  syncUrl();
+});
 $('fGer').addEventListener('change', e => { F.g = e.target.value; F.s = F.c = ''; if (F.g) { const d = C.find(c => c[3] === F.g); if (d) F.d = d[4]; } beacon('filter'); render(); });
 $('fSup').addEventListener('change', e => { F.s = e.target.value; F.c = ''; beacon('filter'); render(); });
 $('fCol').addEventListener('change', e => { F.c = e.target.value; beacon('filter'); render(); });
@@ -473,6 +502,7 @@ function syncUrl() {
   if (F.s) u.set('sup', F.s);
   if (F.c) u.set('col', F.c);
   if (diaAtual) u.set('dia', diaAtual);
+  if (compSel) u.set('comp', compSel);
   if (pg > 0) u.set('pg', pg + 1);
   const q = $('q').value.trim();
   if (q) u.set('q', q);
@@ -486,6 +516,7 @@ function lerUrl() {
   F.s = u.get('sup') || '';
   F.c = u.get('col') || '';
   diaAtual = u.get('dia') || '';
+  compSel = u.get('comp') || null;
   const q = u.get('q') || '';
   if (q) $('q').value = q;
   const p = parseInt(u.get('pg') || '1', 10);
