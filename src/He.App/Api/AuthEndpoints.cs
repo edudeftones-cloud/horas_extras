@@ -46,10 +46,15 @@ public static class AuthEndpoints
                 {
                     u = await ldap.AutenticarAsync(d.Usuario, d.Senha);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Infraestrutura (DC/timeout) — nunca 401 e NÃO incrementa o lockout.
-                    return Results.StatusCode(503);
+                    // Infraestrutura (DC/timeout/TLS) — nunca 401 e NÃO incrementa o lockout.
+                    // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true (homologação).
+                    var detalhe = cfg.GetValue("Diagnostico:ExporErros", false)
+                        ? ex.GetType().Name + ": " + ex.Message
+                          + (ex.InnerException is not null ? " | " + ex.InnerException.Message : "")
+                        : null;
+                    return Results.Json(new { erro = "Serviço indisponível.", detalhe }, statusCode: 503);
                 }
 
                 if (u == null)
