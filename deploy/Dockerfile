@@ -8,9 +8,13 @@ RUN dotnet publish He.App/He.App.csproj -c Release -o /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
-# libldap.so.2 é exigida por System.DirectoryServices.Protocols no Linux (LDAPS).
-RUN apt-get update && apt-get install -y --no-install-recommends libldap2 \
+# libldap.so.2 (LDAPS no Linux) + CA interna do AD no trust store do sistema
+# (o System.DirectoryServices.Protocols no Linux usa libldap nativa, que confia no
+# store do sistema — não em callback do .NET nem em SSL_CERT_FILE).
+RUN apt-get update && apt-get install -y --no-install-recommends libldap2 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+COPY deploy/ad-ca.pem /usr/local/share/ca-certificates/ad-ca.crt
+RUN update-ca-certificates
 COPY --from=build /out .
 ENV ASPNETCORE_URLS=http://+:8080
 # Forwarded headers NÃO são ligados via ASPNETCORE_FORWARDEDHEADERS_ENABLED (anti-spoofing,
