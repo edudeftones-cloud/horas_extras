@@ -13,12 +13,14 @@
 <body class="auth-page">
   <main class="auth">
     <div class="card2">
+      <div class="auth-brand">
+        <img class="brand-logo" src="img/chs-agir-branca.png" alt="CHS e AGIR" width="159" height="56" decoding="async" fetchpriority="high">
+      </div>
       <div class="auth-head">
-        <img class="brand-logo" src="img/chs-agir.png" alt="CHS e AGIR" width="136" height="48" decoding="async" fetchpriority="high">
         <h1>Horas Extras</h1>
         <p>Gestão de Pessoas · Painel Executivo</p>
       </div>
-      <form id="frm" novalidate>
+      <form id="frm" class="auth-form" novalidate>
         <div class="f mb-4"><label for="usuario">Usuário</label><input id="usuario" name="usuario" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus></div>
         <div class="f mb-4"><label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required></div>
         <div id="erro" role="alert" hidden></div>
