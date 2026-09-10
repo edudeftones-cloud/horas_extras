@@ -107,8 +107,17 @@ dialog.drawer::backdrop{background:rgba(10,32,38,.55)}
 .cand .dn small{display:block;font-weight:400;color:var(--ink-3);font-size:.72rem}
 .cand .mono{font-size:.72rem;color:var(--ink-3)}
 
-/* ---------- relatório: legenda / cabeçalho ---------- */
-.legend2{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);font-size:.72rem;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--e1);padding:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-4)}
+/* ---------- relatório: tabela compacta (cabe na página) ---------- */
+.rel-table{width:100%;font-size:.72rem}
+.rel-table th{white-space:normal}
+.rel-table th,.rel-table td{padding:5px 7px}
+.rel-table td.num{white-space:nowrap}
+.rel-table td:first-child{white-space:normal;line-height:1.25}
+.rel-table .vin{font-size:.64rem;padding:1px 6px}
+.rel-table .lvl{font-size:.6rem;padding:1px 6px}
+.rel-table .st{font-size:.64rem;padding:2px 8px}
+
+/* ---------- relatório: legenda / cabeçalho ---------- */.legend2{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);font-size:.72rem;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--e1);padding:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-4)}
 .legend2 .st{vertical-align:-1px;margin-right:5px}
 .legend2 .note{margin-left:auto;color:var(--ink-3)}
 .rel-head{font-size:.78rem;color:var(--ink-2);margin:calc(var(--sp-1) * -1) 0 var(--sp-3)}

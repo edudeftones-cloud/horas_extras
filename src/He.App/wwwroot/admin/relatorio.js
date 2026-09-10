@@ -4,6 +4,15 @@
 
   const fmtMin = m => (m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
+  // Data curta (sem ano) para a tabela; o CSV mantém fmtDataHora completo.
+  const fmtDataHoraCurta = (s) => {
+    if (!s) return '';
+    const d = new Date(s);
+    if (isNaN(d)) return String(s);
+    const p = n => String(n).padStart(2, '0');
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  };
+
   function statDe(st) {
     if (st === 'Acessou') return '<span class="st ok">Acessou</span>';
     if (st === 'Não acessou') return '<span class="st na">Não acessou</span>';
@@ -41,8 +50,8 @@
         '<td class="num' + (l.tentativas ? ' mono' : '') + '" title="Tentativas de acesso (falhas)">' +
           (l.tentativas ? '<strong>' + l.tentativas.toLocaleString('pt-BR') + '</strong>' : '0') + '</td>' +
         '<td class="num mono">' + fmtMin(l.minutosTotal) + '</td>' +
-        '<td class="mono">' + fmtDataHora(l.primeiroAcesso) + '</td>' +
-        '<td class="mono">' + fmtDataHora(l.ultimoAcesso) + '</td>' +
+        '<td class="mono">' + fmtDataHoraCurta(l.primeiroAcesso) + '</td>' +
+        '<td class="mono">' + fmtDataHoraCurta(l.ultimoAcesso) + '</td>' +
         '<td>' + statDe(l.status) + '</td>' +
       '</tr>';
     }).join('');
