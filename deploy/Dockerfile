@@ -8,6 +8,9 @@ RUN dotnet publish He.App/He.App.csproj -c Release -o /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
+# libldap.so.2 é exigida por System.DirectoryServices.Protocols no Linux (LDAPS).
+RUN apt-get update && apt-get install -y --no-install-recommends libldap2 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out .
 ENV ASPNETCORE_URLS=http://+:8080
 # Forwarded headers NÃO são ligados via ASPNETCORE_FORWARDEDHEADERS_ENABLED (anti-spoofing,
