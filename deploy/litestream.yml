@@ -1,0 +1,15 @@
+# Litestream — replicação contínua do SQLite (WAL) para storage S3-compatível.
+# Uso (produção): docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.backup.yml up -d
+# As credenciais vêm de variáveis de ambiente (nunca versionadas).
+dbs:
+  - path: /data/he.db
+    replicas:
+      - type: s3
+        bucket: ${LITESTREAM_BUCKET}
+        path: he-painel
+        endpoint: ${LITESTREAM_ENDPOINT}
+        region: ${LITESTREAM_REGION}
+        access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
+        secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
+        # Retenção alinhada à política de LGPD (30 dias). Ajuste conforme o DPO.
+        retention: 720h

@@ -1,0 +1,23 @@
+# Backup/DR: sidecar Litestream replicando o SQLite para S3-compatível.
+# Inclua ESTE arquivo junto do docker-compose.yml em produção:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.backup.yml up -d
+# Em desenvolvimento NÃO inclua este arquivo (sem bucket, o sidecar falharia).
+services:
+  litestream:
+    image: litestream/litestream:0.3.13
+    restart: unless-stopped
+    command: ["replicate", "-config", "/etc/litestream.yml"]
+    depends_on:
+      - he-painel
+    volumes:
+      - he-data:/data
+      - ./litestream.yml:/etc/litestream.yml:ro
+    environment:
+      LITESTREAM_BUCKET: "${LITESTREAM_BUCKET}"
+      LITESTREAM_ENDPOINT: "${LITESTREAM_ENDPOINT:-}"
+      LITESTREAM_REGION: "${LITESTREAM_REGION:-us-east-1}"
+      LITESTREAM_ACCESS_KEY_ID: "${LITESTREAM_ACCESS_KEY_ID}"
+      LITESTREAM_SECRET_ACCESS_KEY: "${LITESTREAM_SECRET_ACCESS_KEY}"
+
+volumes:
+  he-data:

@@ -89,3 +89,35 @@ truststore do sistema no contêiner. Sem a confiança correta o login não funci
 - [ ] `/api/admin/backup` gera arquivo SQLite em `/data/backups` e registra `AuditoriaAdmin`
       (Acao = `backup`); gestor não-auditor recebe 403.
 - [ ] Backup restaurado abre com `PRAGMA integrity_check` = `ok`.
+
+## 9. Backup contínuo com Litestream (S3-compatível)
+
+Complementa (ou substitui) o snapshot manual: replicação contínua do SQLite (WAL) para um bucket
+S3-compatível, com restore point-in-time.
+
+- **Subir com o sidecar** (inclui `deploy/docker-compose.backup.yml`):
+
+  ```bash
+  docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.backup.yml up -d
+  ```
+
+- **Variáveis** no `.env`: `LITESTREAM_BUCKET`, `LITESTREAM_ENDPOINT` (vazio = AWS S3; MinIO = URL),
+  `LITESTREAM_REGION`, `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY`.
+  Retenção padrão em `deploy/litestream.yml` = 720h (30 dias) — alinhar com o DPO.
+- **Restore (point-in-time):**
+
+  ```bash
+  docker compose -f deploy/docker-compose.yml stop he-painel
+  docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.backup.yml run --rm \
+    litestream restore -config /etc/litestream.yml -o /data/he-restore.db /data/he.db
+  # valide: PRAGMA integrity_check = ok; depois troque o arquivo do volume e suba o app
+  ```
+
+- **Verificação:** `docker compose ... logs litestream` sem erros de replicação.
+- O endpoint `GET /api/admin/backup` (VACUUM INTO) continua disponível para snapshots sob demanda.
+
+## 10. Saúde (health checks)
+
+- `GET /health/live` — processo vivo (sem auth).
+- `GET /health/ready` — SQLite + alcançabilidade do LDAPS (sem auth; detalhes só em Development).
+- Configure a sonda de prontidão do EasyPanel para `/health/ready`.
