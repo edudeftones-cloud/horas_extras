@@ -22,4 +22,13 @@ test.describe('administração', () => {
     await page.click('#fechar');
     await expect(page.locator('#drawer')).not.toHaveAttribute('open', '');
   });
+
+  test('mês de competência gera o nome e sugere o período', async ({ page }) => {
+    await loginPainel(page, 'admin');
+    await page.goto('/admin/import.html');
+    await page.fill('#mes', '2026-10');
+    await expect(page.locator('#nome')).toHaveValue('Outubro/2026');
+    await expect(page.locator('#inicio')).toHaveValue('2026-09-20');
+    await expect(page.locator('#fim')).toHaveValue('2026-10-19');
+  });
 });
