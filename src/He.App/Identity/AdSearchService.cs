@@ -56,6 +56,7 @@ public sealed class AdSearchService : IAdSearch
         var (host, porta) = HostPorta(server);
         var conn = new LdapConnection(new LdapDirectoryIdentifier(host, porta));
         conn.SessionOptions.SecureSocketLayer = true;
+        conn.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
         conn.Credential = new NetworkCredential(usuario, senha);
         conn.AuthType = AuthType.Basic;
         conn.Timeout = System.TimeSpan.FromSeconds(10);

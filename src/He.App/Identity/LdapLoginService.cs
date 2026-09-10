@@ -114,6 +114,9 @@ public sealed class LdapLoginService : ILdapLogin, IAuditoriaRevalidador
         var (host, porta) = HostPorta(server);
         var conn = new LdapConnection(new LdapDirectoryIdentifier(host, porta));
         conn.SessionOptions.SecureSocketLayer = true;
+        // AD devolve referrals (ForestDnsZones/DomainDnsZones/Configuration); não seguir
+        // (senão o SearchRequest lança DirectoryOperationException em ambiente Linux).
+        conn.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
         conn.Credential = new NetworkCredential(usuario, senha);
         conn.AuthType = AuthType.Basic;
         conn.Timeout = System.TimeSpan.FromSeconds(10);
