@@ -62,6 +62,37 @@
     res.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  async function carregarCompetencias() {
+    try {
+      const lista = await api('/api/competencias');
+      const tb = $('compsTb');
+      $('compsVazio').hidden = lista.length > 0;
+      $('compsVazio').innerHTML = lista.length ? '' : '<b>Nenhuma competência cadastrada.</b>';
+      tb.innerHTML = lista.map(c =>
+        '<tr>' +
+          '<td><span class="pessoa">' + esc(c.nome) + '</span></td>' +
+          '<td class="mono">' + fmtData(c.periodoInicio) + ' a ' + fmtData(c.periodoFim) + '</td>' +
+          '<td>' + (c.ativa ? '<span class="st ok">Ativa</span>' : '<span class="st off">Inativa</span>') + '</td>' +
+          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir="' + c.id + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
+        '</tr>').join('');
+    } catch (e) { /* silencioso */ }
+  }
+
+  $('compsTb').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-excluir]');
+    if (!b) return;
+    if (!confirm('Excluir a competência "' + b.dataset.nome + '"?\n\nOs dados (seções, lançamentos e eventos) serão removidos. Os vínculos do AD são mantidos.')) return;
+    b.disabled = true;
+    try {
+      await api('/api/admin/competencias/' + encodeURIComponent(b.dataset.excluir), { method: 'DELETE' });
+      toast('Competência excluída.', 'ok');
+      await carregarCompetencias();
+    } catch (err) {
+      aviso(erro, msgDe(err) || 'Não foi possível excluir a competência.', 'err');
+      b.disabled = false;
+    }
+  });
+
   frm.addEventListener('submit', async ev => {
     ev.preventDefault();
     aviso(erro, '', '');
@@ -86,6 +117,7 @@
       const r = await api('/api/admin/import', { method: 'POST', body: fd });
       renderRes(r);
       toast('Importação concluída com sucesso.', 'ok');
+      await carregarCompetencias();
     } catch (e) {
       aviso(erro, msgDe(e) || 'Falha na importação. Verifique a estrutura da planilha e tente novamente.', 'err');
     } finally {
@@ -93,4 +125,4 @@
     }
   });
 
-  iniciar('import').catch(() => {});
+  iniciar('import').then(carregarCompetencias).catch(() => {});

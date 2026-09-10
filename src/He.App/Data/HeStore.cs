@@ -88,6 +88,44 @@ public sealed class HeStore(AppDbContext db)
     public Task GravarAuditoriaAsync(AuditoriaAdmin ev) { db.AuditoriaAdmin.Add(ev); return db.SaveChangesAsync(); }
     public IQueryable<EventoAcesso> EventosDa(int cid) => db.EventosAcesso.Where(e => e.CompetenciaId == cid);
 
+    /// Exclui uma competência e seus dados (seções, lançamentos e eventos). Se era a ativa,
+    /// ativa a mais recente restante. Registra a operação na auditoria. false = não encontrada.
+    public async Task<bool> ExcluirCompetenciaAsync(int id, string usuario)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var comp = await db.Competencias.FindAsync(id);
+        if (comp is null) return false;
+
+        var eraAtiva = comp.Ativa;
+        var nome = comp.Nome;
+
+        // EventoAcesso tem FK Restrict → remove os eventos da competência antes de excluí-la.
+        db.EventosAcesso.RemoveRange(db.EventosAcesso.Where(e => e.CompetenciaId == id));
+        db.Lancamentos.RemoveRange(db.Lancamentos.Where(l => l.CompetenciaId == id));
+        db.Secoes.RemoveRange(db.Secoes.Where(s => s.CompetenciaId == id));
+        db.Competencias.Remove(comp);
+        await db.SaveChangesAsync();
+
+        if (eraAtiva)
+        {
+            var proxima = await db.Competencias
+                .OrderByDescending(c => c.PeriodoInicio).ThenByDescending(c => c.Id)
+                .FirstOrDefaultAsync();
+            if (proxima is not null) { proxima.Ativa = true; await db.SaveChangesAsync(); }
+        }
+
+        db.AuditoriaAdmin.Add(new AuditoriaAdmin
+        {
+            Utc = DateTime.UtcNow,
+            SamAccountName = usuario,
+            Acao = "excluir-competencia",
+            Detalhe = $"competenciaId={id}; nome={nome}"
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return true;
+    }
+
     public Task<List<Vinculo>> ListarVinculosAsync()
         => db.Vinculos.OrderBy(v => v.NormNome).ToListAsync();
 

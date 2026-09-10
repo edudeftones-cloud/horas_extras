@@ -42,6 +42,17 @@ public static class AdminEndpoints
 
         var admin = app.MapGroup("/api/admin").RequireAuthorization("Auditor");
 
+        admin.MapDelete("/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
+        {
+            try { await af.ValidateRequestAsync(ctx); }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+            var ok = await store.ExcluirCompetenciaAsync(id, cu.Sam);
+            return ok ? Results.NoContent() : Results.NotFound();
+        });
+
         admin.MapGet("/pessoas", async (int? competenciaId, HttpContext ctx, HeStore store) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";

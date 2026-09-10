@@ -31,4 +31,11 @@ test.describe('administração', () => {
     await expect(page.locator('#inicio')).toHaveValue('2026-09-20');
     await expect(page.locator('#fim')).toHaveValue('2026-10-19');
   });
+
+  test('import lista competências com opção de excluir', async ({ page }) => {
+    await loginPainel(page, 'admin');
+    await page.goto('/admin/import.html');
+    await expect(page.locator('#compsTb tr')).not.toHaveCount(0);
+    await expect(page.locator('#compsTb button[data-excluir]').first()).toBeVisible();
+  });
 });

@@ -69,6 +69,24 @@
   </form>
 
   <section id="res" class="result" hidden></section>
+
+  <div class="card" style="margin-top:var(--sp-5)">
+    <h3>Competências cadastradas</h3>
+    <div class="hint">A competência ativa é a exibida no painel. Excluir remove os dados da competência (seções, lançamentos e eventos) — os vínculos do AD são mantidos.</div>
+    <div class="scrollx">
+      <table class="adm-table">
+        <caption class="sr-only">Competências cadastradas</caption>
+        <thead><tr>
+          <th scope="col">Competência</th>
+          <th scope="col">Período</th>
+          <th scope="col">Situação</th>
+          <th scope="col">Ações</th>
+        </tr></thead>
+        <tbody id="compsTb"></tbody>
+      </table>
+    </div>
+    <div id="compsVazio" class="cards-empty" hidden></div>
+  </div>
 </main>
 
 <footer>Acesso restrito à auditoria · Horas Extras</footer>
