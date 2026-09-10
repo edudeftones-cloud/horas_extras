@@ -300,38 +300,20 @@ public static class AdminEndpoints
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nomeArq);
             });
 
-        // Snapshot consistente (VACUUM INTO) do SQLite em Backup:Dir (config dedicada; nunca
-        // derivar de DataProtection). VACUUM INTO exige banco em arquivo real — não roda em
-        // :memory:. Trilha a criação em AuditoriaAdmin (retenção: job externo apaga N dias).
-        admin.MapGet("/backup", async (HttpContext ctx, AppDbContext db, HeStore store, ICurrentUser cu, IConfiguration cfg) =>
+        // Snapshot consistente (VACUUM INTO) do SQLite em Backup:Dir, via BackupService
+        // (mesma rotina do backup agendado). Exige banco em arquivo real — não roda em :memory:.
+        admin.MapGet("/backup", async (HttpContext ctx, BackupService backup, ICurrentUser cu) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
-
-            var dir = cfg["Backup:Dir"] ?? "/data/backups";
-            Directory.CreateDirectory(dir);
-
-            var origem = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(
-                db.Database.GetConnectionString()).DataSource;   // caminho real do .db
-            if (string.IsNullOrWhiteSpace(origem) || origem == ":memory:")
-                return Results.Json(new { erro = "Backup exige banco em arquivo (VACUUM INTO não funciona em :memory:)." },
-                    statusCode: 500);
-
-            var destino = Path.Combine(dir, $"he_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.db");
-            // VACUUM INTO não aceita parâmetro vinculado; o caminho é sanitizado dobrando
-            // aspas simples (única injeção possível num literal SQLite entre aspas).
-#pragma warning disable EF1002
-            await db.Database.ExecuteSqlRawAsync($"VACUUM INTO '{destino.Replace("'", "''")}'");
-#pragma warning restore EF1002
-
-            await store.GravarAuditoriaAsync(new AuditoriaAdmin
+            try
             {
-                Utc = DateTime.UtcNow,
-                SamAccountName = cu.Sam,
-                Acao = "backup",
-                Detalhe = destino
-            });
-
-            return Results.File(destino, "application/octet-stream", Path.GetFileName(destino));
+                var destino = await backup.ExecutarAsync(cu.Sam);
+                return Results.File(destino, "application/octet-stream", Path.GetFileName(destino));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Json(new { erro = ex.Message }, statusCode: 500);
+            }
         });
     }
 

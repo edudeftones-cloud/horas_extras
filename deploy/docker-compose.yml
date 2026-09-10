@@ -15,6 +15,7 @@ services:
       # quando este valor é um IP válido. Preencha FORWARDED_PROXY_IP com o IP do proxy TLS
       # do EasyPanel (deixe vazio se o painel não ficar atrás de proxy).
       ForwardedHeaders__KnownProxy: "${FORWARDED_PROXY_IP:-}"
+      ForwardedHeaders__KnownNetwork: "${FORWARDED_NETWORK:-}"
       Auth__Ldap__Server: "${LDAP_SERVER}"
       Auth__Ldap__Domain: "${LDAP_DOMAIN}"
       Auth__Ldap__BaseDn: "${LDAP_BASEDN}"

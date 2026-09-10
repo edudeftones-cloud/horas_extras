@@ -98,6 +98,8 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
 builder.Services.AddScoped<HeStore>();
 builder.Services.AddScoped<ImportacaoService>();
 builder.Services.AddScoped<RelatorioService>();
+builder.Services.AddScoped<BackupService>();
+builder.Services.AddHostedService<BackupAgendado>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 
 // Saúde: "live" só o processo; "ready" inclui banco e alcançabilidade do LDAPS.
@@ -106,15 +108,20 @@ builder.Services.AddHealthChecks()
     .AddCheck<SqliteHealthCheck>("sqlite", tags: new[] { "ready" })
     .AddCheck<LdapHealthCheck>("ldap", tags: new[] { "ready" });
 
+// Forwarded headers restritos (anti-spoofing): confia no proxy apenas quando um IP
+// (ForwardedHeaders:KnownProxy) ou uma sub-rede CIDR (ForwardedHeaders:KnownNetwork) é
+// configurada — cobre o Traefik do EasyPanel, cujo IP pode variar entre deploys.
 var knownProxy = builder.Configuration["ForwardedHeaders:KnownProxy"];
-if (!string.IsNullOrWhiteSpace(knownProxy) && IPAddress.TryParse(knownProxy.Trim(), out var proxyIp))
+var knownNetwork = builder.Configuration["ForwardedHeaders:KnownNetwork"];
+IPAddress? proxyIp = IPAddress.TryParse(knownProxy?.Trim(), out var ip) ? ip : null;
+System.Net.IPNetwork? proxyNet = System.Net.IPNetwork.TryParse(knownNetwork?.Trim(), out var net) ? net : null;
+if (proxyIp is not null || proxyNet is not null)
 {
-    // Forwarded headers restritos ao proxy do EasyPanel — nunca confiar em X-Forwarded-*
-    // arbitrário (protege lockout/RemoteIpAddress/scheme).
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
     {
         o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-        o.KnownProxies.Add(proxyIp);
+        if (proxyIp is not null) o.KnownProxies.Add(proxyIp);
+        if (proxyNet is not null) o.KnownIPNetworks.Add(proxyNet.Value);
     });
 }
 
@@ -166,7 +173,7 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
-if (!string.IsNullOrWhiteSpace(knownProxy) && IPAddress.TryParse(knownProxy.Trim(), out _))
+if (proxyIp is not null || proxyNet is not null)
     app.UseForwardedHeaders();
 
 // Origem estrita: métodos de escrita exigem Origin presente, ≠ "null" e igual a scheme://host.
