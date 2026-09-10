@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginPainel } from '../helpers/ui';
+import { login, loginPainel } from '../helpers/ui';
 
 test.describe('administração', () => {
   test('relatório lista gestores e exporta CSV', async ({ page }) => {
@@ -37,5 +37,12 @@ test.describe('administração', () => {
     await page.goto('/admin/import.html');
     await expect(page.locator('#compsTb tr')).not.toHaveCount(0);
     await expect(page.locator('#compsTb button[data-excluir]').first()).toBeVisible();
+  });
+
+  test('gestor não-auditor é barrado de /admin', async ({ page }) => {
+    await login(page, 'eduardo');
+    await expect(page).toHaveURL(/painel\.html/);
+    await page.goto('/admin/index.html');
+    await expect(page).toHaveURL(/sem-acesso\.html/);
   });
 });

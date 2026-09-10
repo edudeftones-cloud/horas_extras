@@ -204,9 +204,32 @@ tiposEstaticos.Mappings[".json"] = "application/json; charset=utf-8";
 tiposEstaticos.Mappings[".svg"] = "image/svg+xml; charset=utf-8";
 var opcoesEstaticas = new StaticFileOptions { ContentTypeProvider = tiposEstaticos };
 
+app.UseAuthentication();
+
+// Área administrativa restrita a auditores (membros do grupo configurado, ex.: horas-extras).
+// Vale também para os arquivos estáticos de /admin/*, que de outra forma seriam servidos sem
+// checagem. Não-auditor é mandado para sem-acesso; não-autenticado, para o login.
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/admin"))
+    {
+        if (ctx.User.Identity?.IsAuthenticated != true)
+        {
+            ctx.Response.Redirect("/login.html");
+            return;
+        }
+        var authz = ctx.RequestServices.GetRequiredService<IAuthorizationService>();
+        if (!(await authz.AuthorizeAsync(ctx.User, "Auditor")).Succeeded)
+        {
+            ctx.Response.Redirect("/sem-acesso.html");
+            return;
+        }
+    }
+    await next();
+});
+
 app.UseStaticFiles(opcoesEstaticas);
 app.UseRouting();
-app.UseAuthentication();
 app.UseAuthorization();
 
 AuthEndpoints.Map(app);
