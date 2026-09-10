@@ -1,0 +1,25 @@
+import { test, expect } from '@playwright/test';
+import { loginPainel } from '../helpers/ui';
+
+test.describe('administração', () => {
+  test('relatório lista gestores e exporta CSV', async ({ page }) => {
+    await loginPainel(page, 'admin');
+    await page.goto('/admin/relatorio.html');
+    await expect(page.locator('#tb tr')).not.toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click('#bt-csv'),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/relatorio-.*\.csv/);
+  });
+
+  test('vínculo abre o dialog com busca', async ({ page }) => {
+    await loginPainel(page, 'admin');
+    await page.goto('/admin/gestores.html');
+    await page.locator('#tb button[data-v]').first().click();
+    await expect(page.locator('#drawer')).toHaveAttribute('open', '');
+    await expect(page.locator('#q')).toBeVisible();
+    await page.click('#fechar');
+    await expect(page.locator('#drawer')).not.toHaveAttribute('open', '');
+  });
+});
