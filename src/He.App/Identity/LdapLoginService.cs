@@ -161,9 +161,17 @@ public sealed class LdapLoginService : ILdapLogin, IAuditoriaRevalidador
     {
         if (!e.Attributes.Contains(nome)) return null;
         var a = e.Attributes[nome];
-        if (a is null || a.Count == 0 || a[0] is not string s) return null;
-        return s;
+        if (a is null || a.Count == 0) return null;
+        return Valor(a[0]);
     }
+
+    // O AD pode devolver atributos de texto como byte[] (UTF-8) dependendo da sintaxe.
+    internal static string? Valor(object? v) => v switch
+    {
+        string s => s,
+        byte[] b => System.Text.Encoding.UTF8.GetString(b),
+        _ => null,
+    };
 
     private static string? Sid(SearchResultEntry e)
     {
@@ -177,9 +185,11 @@ public sealed class LdapLoginService : ILdapLogin, IAuditoriaRevalidador
     {
         var res = new List<string>();
         if (!e.Attributes.Contains("memberOf")) return res;
-        var a = e.Attributes["memberOf"];
-        foreach (var v in a)
-            if (v is string s && s.Length > 0) res.Add(s);
+        foreach (var v in e.Attributes["memberOf"])
+        {
+            var s = Valor(v);
+            if (!string.IsNullOrEmpty(s)) res.Add(s);
+        }
         return res;
     }
 }

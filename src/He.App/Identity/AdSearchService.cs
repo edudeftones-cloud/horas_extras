@@ -77,8 +77,8 @@ public sealed class AdSearchService : IAdSearch
     {
         if (!e.Attributes.Contains(nome)) return null;
         var a = e.Attributes[nome];
-        if (a is null || a.Count == 0 || a[0] is not string s) return null;
-        return s;
+        if (a is null || a.Count == 0) return null;
+        return LdapLoginService.Valor(a[0]);
     }
 
     private static string? Sid(SearchResultEntry e)
