@@ -165,13 +165,28 @@ public sealed class LdapLoginService : ILdapLogin, IAuditoriaRevalidador
         return Valor(a[0]);
     }
 
-    // O AD pode devolver atributos de texto como byte[] (UTF-8) dependendo da sintaxe.
+    // O AD pode devolver atributos de texto como byte[] — em UTF-8 ou no code page
+    // legado (Latin-1/Windows-1252). Tenta UTF-8 estrito; se inválido, interpreta Latin-1.
     internal static string? Valor(object? v) => v switch
     {
         string s => s,
-        byte[] b => System.Text.Encoding.UTF8.GetString(b),
+        byte[] b => Decodificar(b),
         _ => null,
     };
+
+    private static string Decodificar(byte[] b)
+    {
+        try
+        {
+            return new System.Text.UTF8Encoding(false, true).GetString(b);
+        }
+        catch (System.Text.DecoderFallbackException)
+        {
+            var chars = new char[b.Length];
+            for (var i = 0; i < b.Length; i++) chars[i] = (char)b[i];
+            return new string(chars);
+        }
+    }
 
     private static string? Sid(SearchResultEntry e)
     {
