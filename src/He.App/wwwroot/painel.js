@@ -305,16 +305,23 @@ function buildRegua(rows) {
   dias.forEach(({ key, date: dt }) => {
     const v = byDay.get(key) || 0;
     const dow = dt.getDay();
+    const wk = dow === 0 || dow === 6;
+    const col = document.createElement('div');
+    col.className = 'dia-col';
+    const lbl = document.createElement('span');
+    lbl.className = 'dia-lbl' + (wk ? ' wk' : '');
+    lbl.textContent = pad2(dt.getDate());
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'dia' + ((dow === 0 || dow === 6) ? ' wk' : '');
+    b.className = 'dia' + (wk ? ' wk' : '');
     b.style.setProperty('--i', (v / max).toFixed(3));
     const colabs = new Set(rows.filter(r => r[1] === key).map(r => r[0])).size;
     b.setAttribute('aria-label', `${key}, ${INTL_DOW.format(dt)}, ${fmtHM(v)}, ${INTL_NUM.format(colabs)} colaborador(es)`);
     b.title = `${key} · ${INTL_DOW.format(dt)} · ${fmtHM(v)}`;
     b.setAttribute('aria-pressed', String(key === diaAtual));
     b.addEventListener('click', () => abrirDia(key));
-    el.appendChild(b);
+    col.append(lbl, b);
+    el.appendChild(col);
   });
   if (!diaAtual) $('reguaCap').textContent = 'Clique em um dia para abrir o painel do dia.';
 }
