@@ -24,6 +24,6 @@ test.describe('autenticação', () => {
   test('usuário sem vínculo vai para sem-acesso', async ({ page }) => {
     await login(page, 'ninguem');
     await expect(page).toHaveURL(/sem-acesso\.html/);
-    await expect(page.locator('.card2 h1')).toHaveText('Acesso não liberado');
+    await expect(page.locator('.auth-msg')).toHaveText('Acesso não liberado');
   });
 });
