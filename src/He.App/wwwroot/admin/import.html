@@ -20,7 +20,7 @@
       <div class="hd-titles">
         <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
         <h1>Importar competência</h1>
-        <div class="hd-period">Anexe a planilha .xlsx para criar uma nova competência de apuração.</div>
+        <div class="hd-period">Anexe a planilha .xlsx, informe o mês de competência e o período de apuração.</div>
       </div>
     </div>
     <div class="hd-user"><div id="me"></div></div>
@@ -39,9 +39,15 @@
 
   <form id="frm" class="form" novalidate>
     <div class="frm-grid">
-      <div class="field full">
+      <div class="field">
+        <label for="mes">Mês de competência</label>
+        <input id="mes" name="mes" type="month" required>
+        <div class="hint2">Define o nome da competência (ex.: Setembro/2026).</div>
+      </div>
+      <div class="field">
         <label for="nome">Nome da competência</label>
         <input id="nome" name="nome" type="text" required placeholder="Ex.: Setembro/2026" spellcheck="false">
+        <div class="hint2">Gerado pelo mês; pode ser ajustado.</div>
       </div>
       <div class="field">
         <label for="inicio">Início do período</label>
@@ -57,7 +63,7 @@
       </div>
     </div>
     <div class="frm-actions">
-      <span class="hint-form">A competência importada passa a ser a competência ativa do painel.</span>
+      <span class="hint-form">O período deve cobrir as datas da planilha. A competência importada passa a ser a ativa do painel.</span>
       <button id="btn" class="btn primary" type="submit">Importar</button>
     </div>
   </form>

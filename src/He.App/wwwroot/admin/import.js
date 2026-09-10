@@ -1,5 +1,25 @@
   const frm = $('frm'), btn = $('btn'), erro = $('erro'), res = $('res');
 
+  const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const nomeDaMes = (mes) => {
+    if (!/^\d{4}-\d{2}$/.test(mes || '')) return '';
+    const [ano, m] = mes.split('-');
+    return MESES[Number(m) - 1] + '/' + ano;
+  };
+  const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+    + '-' + String(d.getDate()).padStart(2, '0');
+
+  // Mês de competência → gera o nome e sugere o período (20 do mês anterior a 19 do mês).
+  $('mes').addEventListener('change', () => {
+    const mes = $('mes').value;
+    if (!mes) return;
+    $('nome').value = nomeDaMes(mes);
+    const [ano, m] = mes.split('-').map(Number);
+    if (!$('inicio').value) $('inicio').value = iso(new Date(ano, m - 2, 20));
+    if (!$('fim').value) $('fim').value = iso(new Date(ano, m - 1, 19));
+  });
+
   function itemRotulo(x) {
     if (typeof x === 'string') return x;
     if (!x || typeof x !== 'object') return String(x ?? '');
@@ -45,10 +65,15 @@
   frm.addEventListener('submit', async ev => {
     ev.preventDefault();
     aviso(erro, '', '');
-    const nome = $('nome').value.trim();
+    const mes = $('mes').value;
+    const nome = $('nome').value.trim() || nomeDaMes(mes);
     const inicio = $('inicio').value, fim = $('fim').value;
     const arq = $('arquivo').files[0];
-    if (!nome || !inicio || !fim || !arq) { aviso(erro, 'Preencha todos os campos e anexe o arquivo .xlsx.', 'err'); return; }
+    if (!mes || !nome || !inicio || !fim || !arq) {
+      aviso(erro, 'Informe o mês de competência, o período (início/fim) e anexe o arquivo .xlsx.', 'err');
+      return;
+    }
+    if (fim < inicio) { aviso(erro, 'O fim do período não pode ser anterior ao início.', 'err'); return; }
     if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
 
     btn.disabled = true; btn.textContent = 'Importando…';
