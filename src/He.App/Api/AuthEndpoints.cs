@@ -51,8 +51,7 @@ public static class AuthEndpoints
                     // Infraestrutura (DC/timeout/TLS) — nunca 401 e NÃO incrementa o lockout.
                     // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true (homologação).
                     var detalhe = cfg.GetValue("Diagnostico:ExporErros", false)
-                        ? ex.GetType().Name + ": " + ex.Message
-                          + (ex.InnerException is not null ? " | " + ex.InnerException.Message : "")
+                        ? ex.ToString()
                         : null;
                     return Results.Json(new { erro = "Serviço indisponível.", detalhe }, statusCode: 503);
                 }
