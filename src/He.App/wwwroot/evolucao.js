@@ -1,5 +1,6 @@
-/* Evolução Mensal (admin) — folha por competência, ECharts self-hosted.
-   Página dedicada em /admin, restrita a auditores; guarda client-side em admin.js (iniciar). */
+/* Aba "Evolução Mensal" — folha por competência (ECharts self-hosted).
+   Self-contained: define window.EVO consumido por painel.js (go('p4')). Só fica visível
+   a auditores (tab escondida no HTML/JS); a API /api/admin/evolucao é quem protege de fato. */
 (function () {
   'use strict';
 
@@ -13,8 +14,8 @@
 
   async function api(url) {
     const r = await fetch(url, { credentials: 'same-origin' });
-    if (r.status === 401) { location.href = '../login.html'; throw new Error('401'); }
-    if (r.status === 403) { location.href = '../sem-acesso.html'; throw new Error('403'); }
+    if (r.status === 401) { location.href = 'login.html'; throw new Error('401'); }
+    if (r.status === 403) { location.href = 'sem-acesso.html'; throw new Error('403'); }
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(r.status);
     return r.json();
@@ -64,7 +65,7 @@
       carregando = false;
     }
     if (D === null) {
-      $('evoResumo').innerHTML = 'Nenhuma folha importada. Importe as competências em <a class="link" href="import.html">Importar</a>.';
+      $('evoResumo').innerHTML = 'Nenhuma folha importada. A Auditoria pode importar as competências em <a class="link" href="admin/import.html">Administração</a>.';
       ['evk1', 'evk2', 'evk3', 'evk4'].forEach(k => $(k).textContent = '—');
       $('evoTb').innerHTML = '';
       return;
@@ -145,6 +146,7 @@
     const t = tema();
     const meses = D.meses || [];
 
+    // Evolução mensal: barras (valor) + linha (horas)
     chart('evcEvolucao').setOption(base({
       tooltip: { trigger: 'axis' },
       legend: { top: 0, data: ['Valor pago', 'Horas'] },
@@ -159,6 +161,7 @@
       ],
     }), true);
 
+    // Composição do custo
     chart('evcComposicao').setOption(base({
       tooltip: { trigger: 'item', valueFormatter: v => BRL.format(v || 0) },
       legend: { bottom: 0 },
@@ -169,6 +172,7 @@
       }],
     }), true);
 
+    // Seções que mais pagaram
     const sec = (D.topSecoes || []).slice().reverse();
     chart('evcSecoes').setOption(base({
       tooltip: { trigger: 'axis', valueFormatter: v => BRL.format(v || 0) },
@@ -178,6 +182,7 @@
       series: [{ type: 'bar', data: sec.map(s => s.valor), itemStyle: { color: t.teal, borderRadius: [0, 4, 4, 0] }, label: { show: true, position: 'right', formatter: p => BRL0.format(p.value), color: t.ink3 } }],
     }), true);
 
+    // Top 15 colaboradores
     const col = (D.topColaboradores || []).slice().reverse();
     chart('evcColabs').setOption(base({
       tooltip: { trigger: 'axis', valueFormatter: v => BRL.format(v || 0) },
@@ -187,6 +192,7 @@
       series: [{ type: 'bar', data: col.map(c => c.valor), itemStyle: { color: t.amber, borderRadius: [0, 4, 4, 0] }, label: { show: true, position: 'right', formatter: p => BRL0.format(p.value), color: t.ink3 } }],
     }), true);
 
+    // Evolução por diretoria (multi-linha)
     const dirs = D.porDiretoria || [];
     const paleta = [t.teal, t.amber, '#3DBFA0', '#8A6FB0', '#C2504B', '#4E7FB5', '#B58B3A'];
     chart('evcDir').setOption(base({
@@ -233,6 +239,7 @@
     URL.revokeObjectURL(a.href);
   }
 
+  // Filtros
   $('evoDir').addEventListener('change', e => { filtro.dir = e.target.value; filtro.ger = filtro.sup = ''; carregar(); });
   $('evoGer').addEventListener('change', e => { filtro.ger = e.target.value; filtro.sup = ''; carregar(); });
   $('evoSup').addEventListener('change', e => { filtro.sup = e.target.value; carregar(); });
@@ -251,5 +258,10 @@
     redimensionar = setTimeout(() => Object.values(charts).forEach(c => c.resize()), 150);
   });
 
-  iniciar('evolucao').then(carregar).catch(() => {});
+  window.EVO = {
+    abrir() {
+      if (!D) carregar();
+      else Object.values(charts).forEach(c => c.resize());
+    },
+  };
 })();

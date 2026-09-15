@@ -22,7 +22,25 @@ sensível — poucos devem ter acesso.
 - Os filtros de Diretoria/Gerência/Supervisão continuam existindo na UI, mas como drill-down do
   auditor sobre o total — deixam de ser mecanismo de restrição por área.
 
-## 3. Mudança de superfície (onde a página mora)
+## 3.0. Amendment (2026-09-15, tarde) — volta pro painel, escondida por papel
+
+Decisão revista pelo usuário: a página deixa de ser uma rota `/admin/` separada e volta a
+ser uma aba dentro de `painel.html` (ao lado de "Visão Geral"), mas **só visível/habilitada
+para quem é auditor** — a aba fica `hidden` no HTML e só é revelada por `painel.js` quando
+`GET /api/me` responde `papel === 'auditor'`.
+
+**O que NÃO muda:** a barreira de segurança real continua sendo o servidor — o endpoint
+segue em `GET /api/admin/evolucao`, dentro do `MapGroup("/api/admin").RequireAuthorization("Auditor")`,
+exatamise como descrito nas seções 4-6 abaixo. Esconder a aba no HTML é só UX (evita um
+gestor ver uma aba que não vai funcionar pra ele); mesmo que alguém force a aba via URL
+(`?aba=p4`) ou remova o `hidden` via devtools, a API continua recusando com 403 e o cliente
+redireciona pra `sem-acesso.html` — nenhum dado sai do servidor pra quem não é auditor.
+
+**O que muda:** `wwwroot/admin/evolucao.html` e `wwwroot/admin/evolucao.js` foram removidos
+(voltaram a viver em `wwwroot/evolucao.js`, carregado por `painel.html`); os links de nav e
+o card "Evolução Mensal" saíram das páginas `admin/*.html`.
+
+## 3. Mudança de superfície (onde a página mora) — texto original (2026-09-15, manhã), ver amendment acima
 
 - **Sai:** aba "Evolução Mensal" (`#p4`) de `painel.html` — botão da nav (`#tab-p4`), a seção
   inteira, e `<script src="evolucao.js">`.
