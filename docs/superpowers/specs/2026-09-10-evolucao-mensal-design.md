@@ -24,8 +24,10 @@ Eventos: `HORA EXTRA 60%`, `HORA EXTRA 100%`, `DSR HORA EXTRA`, `DIF. ...`.
 2. **Competência:** derivada do **próprio arquivo** (`MESCOMP`+`ANOCOMP` → `MM/AAAA`), com
    **override opcional** no formulário de importação (o usuário pode informar `MM/AAAA`).
 3. **Casamento de colaborador:** por **chapa** (chave estável), nunca por nome.
-4. **Escopo:** gestor vê só a própria área (cadeia Supervisor/Gerência/Diretoria por `NormNome`);
-   auditor vê tudo. Reaproveita `EscopoService`.
+4. **Escopo:** ~~gestor vê só a própria área (cadeia Supervisor/Gerência/Diretoria por
+   `NormNome`); auditor vê tudo. Reaproveita `EscopoService`.~~ **Substituído em 2026-09-15** —
+   ver `docs/superpowers/specs/2026-09-15-evolucao-mensal-admin-only-design.md`: a aba passa a
+   ser **restrita a auditores**, dado o caráter sensível dos valores em R$ por colaborador.
 5. **Gráficos:** **ECharts self-hosted** (`wwwroot/vendor/echarts.min.js`), sem CDN.
 6. **Import dedicado**, separado do import de HE por dia.
 
