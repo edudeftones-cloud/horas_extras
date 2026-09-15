@@ -274,6 +274,18 @@ public static class AdminEndpoints
             return ok ? Results.NoContent() : Results.NotFound();
         });
 
+        admin.MapGet("/evolucao", async (int[]? comp, string? dir, string? ger, string? sup,
+                EvolucaoService evo, HttpContext ctx) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+
+            var payload = await evo.MontarAsync(comp, dir, ger, sup);
+            if (payload is null)
+                return Results.Json(new { motivo = "semFolha" }, statusCode: 404);
+
+            return Results.Ok(payload);
+        });
+
         admin.MapPost("/vinculos", async (VincularDto d, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
             try

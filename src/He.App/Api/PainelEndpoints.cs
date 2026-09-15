@@ -136,28 +136,10 @@ public static class PainelEndpoints
                 return MontarPayload(ativa, visSecs, lancs, rotulo, ehAuditor);
             });
 
-        app.MapGet("/api/evolucao", async (int[]? comp, string? dir, string? ger, string? sup,
-                ICurrentUser cu, HeStore store, IAuthorizationService authz, EvolucaoService evo,
-                HttpContext ctx) =>
-            {
-                ctx.Response.Headers.CacheControl = "no-store";
-
-                var ehAuditor = (await authz.AuthorizeAsync(ctx.User, "Auditor")).Succeeded;
-                string? escopoNorm = null;
-                if (!ehAuditor)
-                {
-                    var vinculo = await store.PorSidAsync(cu.Sid);
-                    if (vinculo is null)
-                        return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
-                    escopoNorm = vinculo.NormNome;
-                }
-
-                var payload = await evo.MontarAsync(comp, dir, ger, sup, escopoNorm);
-                if (payload is null)
-                    return Results.Json(new { motivo = "semFolha" }, statusCode: 404);
-
-                return Results.Ok(payload);
-            });
+        app.MapGet("/api/evolucao", async (HttpContext ctx) =>
+        {
+            return Results.Json(new { erro = "Esta rota foi movida para /api/admin/evolucao" }, statusCode: 404);
+        });
 
         app.MapPost("/api/audit", async (AuditDto d, ICurrentUser cu, HeStore store, IMemoryCache cache,
                 HttpContext ctx, IAntiforgery af) =>

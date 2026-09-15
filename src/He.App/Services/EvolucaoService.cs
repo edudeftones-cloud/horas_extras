@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace He.App.Services;
 
-/// Agrega a folha (por competência) para a aba "Evolução Mensal", já escopada por área.
+/// Agrega a folha (por competência) para a aba "Evolução Mensal" (admin-only, sempre o total).
 public sealed class EvolucaoService(HeStore store)
 {
     public async Task<object?> MontarAsync(IReadOnlyCollection<int>? competenciaIds,
-        string? dir, string? ger, string? sup, string? escopoNorm)
+        string? dir, string? ger, string? sup)
     {
         var todas = await store.ListarFolhaCompetenciasAsync();
         if (todas.Count == 0) return null;
@@ -19,11 +19,7 @@ public sealed class EvolucaoService(HeStore store)
         if (selecionadas.Count == 0) return null;
 
         var ids = selecionadas.Select(c => c.Id).ToList();
-        var q = store.FolhaLancamentosDe(ids);
-        if (escopoNorm is not null)
-            q = q.Where(l => l.NormSupervisor == escopoNorm || l.NormGerencia == escopoNorm || l.NormDiretoria == escopoNorm);
-
-        var baseRows = await q.ToListAsync();
+        var baseRows = await store.FolhaLancamentosDe(ids).ToListAsync();
 
         // Opções dos filtros vêm do recorte por competência+escopo (não do filtro atual),
         // para que as opções não desapareçam ao filtrar.

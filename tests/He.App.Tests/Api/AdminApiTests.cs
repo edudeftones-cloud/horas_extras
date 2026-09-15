@@ -170,6 +170,44 @@ public class AdminApiTests
         Assert.Equal(403, (int)(await c.GetAsync("/api/admin/backup")).StatusCode);
         Assert.Equal(403, (int)(await c.PostJsonAsync("/api/admin/vinculos",
             new { sid = "S-1-5-21-x-1", sam = "edu", displayName = "Edu", normNome = "BIA GERENTE" })).StatusCode);
+        Assert.Equal(403, (int)(await c.GetAsync("/api/admin/evolucao")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Evolucao_auditor_ve_tudo_sem_folha_404_e_rota_antiga_some()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var semFolha = await c.GetAsync("/api/admin/evolucao");
+        Assert.Equal(404, (int)semFolha.StatusCode);
+        using (var vazio = Json(await semFolha.Content.ReadAsStringAsync()))
+            Assert.Equal("semFolha", vazio.RootElement.GetProperty("motivo").GetString());
+
+        await SeedFolhaAsync(host.Factory, new FolhaDados
+        {
+            Nome = "04/2026",
+            Ano = 2026,
+            Mes = 4,
+            Lancamentos =
+            {
+                new FolhaLancamentoDados { Chapa = "1", Nome = "A", Secao = "S1", Supervisor = "X", Gerencia = "G1", Diretoria = "D1", Evento = "HE100", Horas = 5, Valor = 200 },
+                new FolhaLancamentoDados { Chapa = "2", Nome = "B", Secao = "S2", Supervisor = "Y", Gerencia = "G2", Diretoria = "D2", Evento = "HE60", Horas = 3, Valor = 90 },
+            }
+        });
+
+        var r = await c.GetAsync("/api/admin/evolucao");
+        Assert.Equal(200, (int)r.StatusCode);
+        Assert.True(r.Headers.TryGetValues("Cache-Control", out var cc)
+            && cc.Contains("no-store", StringComparer.OrdinalIgnoreCase));
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        Assert.Equal(2, doc.RootElement.GetProperty("colaboradores").EnumerateArray().Count());
+        Assert.Equal(290m, doc.RootElement.GetProperty("kpis").GetProperty("valor").GetDecimal());
+        Assert.Single(doc.RootElement.GetProperty("meses").EnumerateArray());
+
+        // Rota antiga não deve mais existir — a Evolução Mensal só vive sob /api/admin agora.
+        Assert.Equal(404, (int)(await c.GetAsync("/api/evolucao")).StatusCode);
     }
 
     [Fact]
@@ -409,6 +447,13 @@ public class AdminApiTests
         using var scope = factory.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<HeStore>();
         await store.VincularAsync(sid, sam, "Usuário Teste", norm, "admin");
+    }
+
+    private static async Task SeedFolhaAsync(WebApplicationFactory<Program> factory, FolhaDados dados)
+    {
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+        await store.SubstituirFolhaAsync(dados, "admin");
     }
 
     private static JsonDocument Json(string body) => JsonDocument.Parse(body);
