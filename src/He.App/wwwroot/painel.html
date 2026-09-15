@@ -31,7 +31,6 @@
     <button class="on" id="tab-p1" data-pg="p1" role="tab" aria-selected="true" aria-controls="p1">Visão Geral</button>
     <button id="tab-p2" data-pg="p2" role="tab" aria-selected="false" aria-controls="p2">Diretoria &amp; Gerência</button>
     <button id="tab-p3" data-pg="p3" role="tab" aria-selected="false" aria-controls="p3">Colaboradores</button>
-    <button id="tab-p4" data-pg="p4" role="tab" aria-selected="false" aria-controls="p4">Evolução Mensal</button>
   </nav>
 </header>
 
@@ -126,63 +125,6 @@
       <div class="pager"><span id="pinfo"></span><button id="prev">‹ Anterior</button><button id="next">Próxima ›</button></div>
     </div>
   </section>
-
-  <!-- PÁGINA 4 — Evolução Mensal (folha por competência) -->
-  <section class="page" id="p4" role="tabpanel" aria-labelledby="tab-p4">
-    <div class="card mb-4">
-      <div class="filters evo-filters">
-        <div class="f evo-comp">
-          <label id="evoCompLbl">Competências</label>
-          <div class="chips" id="evoComp" role="group" aria-labelledby="evoCompLbl"></div>
-        </div>
-        <div class="f"><label for="evoDir">Diretoria</label><select id="evoDir"></select></div>
-        <div class="f"><label for="evoGer">Gerência</label><select id="evoGer"></select></div>
-        <div class="f"><label for="evoSup">Supervisão</label><select id="evoSup"></select></div>
-        <button id="evoClear" type="button">Limpar filtros</button>
-        <button id="evoCsv" type="button">Exportar CSV</button>
-      </div>
-      <div class="hint hint-tight" id="evoResumo">Carregando a folha…</div>
-    </div>
-
-    <div class="kpis">
-      <div class="kpi"><div class="lbl">Valor pago</div><div class="val mono" id="evk1">—</div><div class="sub">total no período selecionado</div></div>
-      <div class="kpi"><div class="lbl">Custo c/ DSR</div><div class="val mono" id="evk2">—</div><div class="sub">horas extras + reflexo de DSR</div></div>
-      <div class="kpi"><div class="lbl">Horas extras</div><div class="val mono" id="evk3">—</div><div class="sub">soma das horas lançadas</div></div>
-      <div class="kpi"><div class="lbl">Colaboradores</div><div class="val mono" id="evk4">—</div><div class="sub">com HE no período</div></div>
-    </div>
-
-    <div class="grid2">
-      <div class="card"><h3>Evolução mensal</h3><div class="hint">Valor pago e horas por competência</div><div class="evo-chart" id="evcEvolucao" role="img" aria-label="Gráfico de evolução mensal"></div></div>
-      <div class="card"><h3>Composição do custo</h3><div class="hint">Participação de cada evento no valor pago</div><div class="evo-chart" id="evcComposicao" role="img" aria-label="Gráfico de composição do custo"></div></div>
-    </div>
-    <div class="grid2">
-      <div class="card"><h3>Seções que mais pagaram</h3><div class="hint">Top 20 por valor pago</div><div class="evo-chart evo-tall" id="evcSecoes" role="img" aria-label="Gráfico das seções que mais pagaram"></div></div>
-      <div class="card"><h3>Top 15 colaboradores</h3><div class="hint">Maiores valores individuais</div><div class="evo-chart evo-tall" id="evcColabs" role="img" aria-label="Gráfico dos maiores colaboradores"></div></div>
-    </div>
-    <div class="card mb-4"><h3>Evolução por diretoria</h3><div class="hint">Valor pago por competência em cada diretoria</div><div class="evo-chart evo-tall" id="evcDir" role="img" aria-label="Gráfico de evolução por diretoria"></div></div>
-
-    <div class="card">
-      <h3>Consulta de colaborador</h3>
-      <div class="tbar">
-        <input id="evoQ" type="search" placeholder="Buscar por nome, chapa, seção ou diretoria…" aria-label="Buscar colaborador" autocomplete="off">
-        <span class="tcount" id="evoTcount"></span>
-      </div>
-      <div class="scrollx" tabindex="0" role="region" aria-label="Colaboradores na folha">
-        <table>
-          <caption class="sr-only">Colaboradores com horas extras na folha</caption>
-          <thead><tr>
-            <th class="num" scope="col">#</th>
-            <th scope="col">Colaborador</th>
-            <th scope="col">Seção</th>
-            <th scope="col">Diretoria</th>
-            <th class="num" scope="col">Horas</th>
-            <th class="num" scope="col">Valor</th>
-          </tr></thead>
-          <tbody id="evoTb"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
 </main>
 <footer>Fonte: dados da competência ativa · Os filtros e o drill down (clique nas barras) atualizam todos os indicadores.</footer>
 
@@ -230,8 +172,6 @@
   </div>
 </dialog>
 
-<script src="vendor/echarts.min.js" defer></script>
-<script src="evolucao.js" defer></script>
 <script src="painel.js" defer></script>
 </body>
 </html>
