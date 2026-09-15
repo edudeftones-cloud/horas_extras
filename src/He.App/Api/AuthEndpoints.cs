@@ -20,7 +20,7 @@ public static class AuthEndpoints
             .AllowAnonymous();
 
         app.MapPost("/api/login", async (LoginDto d, ILdapLogin ldap, HeStore store, IMemoryCache cache,
-                IConfiguration cfg, HttpContext ctx, IAntiforgery af) =>
+                IConfiguration cfg, HttpContext ctx, IAntiforgery af, ILoggerFactory lf) =>
             {
                 try
                 {
@@ -50,6 +50,7 @@ public static class AuthEndpoints
                 {
                     // Infraestrutura (DC/timeout/TLS) — nunca 401 e NÃO incrementa o lockout.
                     // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true (homologação).
+                    lf.CreateLogger("AuthEndpoints").LogError(ex, "Falha de infraestrutura no /api/login");
                     var detalhe = cfg.GetValue("Diagnostico:ExporErros", false)
                         ? ex.ToString()
                         : null;
