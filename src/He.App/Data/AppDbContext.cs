@@ -26,7 +26,9 @@ public sealed class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Competencia>().Property(x => x.Nome).HasMaxLength(80).IsRequired();
-        b.Entity<Competencia>().HasIndex(x => new { x.Nome, x.PeriodoInicio }).IsUnique();
+        // Nome é a identidade da competência (PeriodoInicio/Fim são derivados dos lançamentos,
+        // não fazem parte da chave — ver HeStore.SubstituirCompetenciaAsync).
+        b.Entity<Competencia>().HasIndex(x => x.Nome).IsUnique();
         b.Entity<Competencia>().HasIndex(x => x.Ativa).IsUnique().HasFilter("Ativa = 1");
         b.Entity<Secao>().Property(x => x.Descricao).HasMaxLength(200).IsRequired();
         b.Entity<Secao>().HasIndex(x => new { x.CompetenciaId, x.NormDescricao }).IsUnique();

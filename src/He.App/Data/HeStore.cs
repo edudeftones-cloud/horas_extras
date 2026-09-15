@@ -30,8 +30,12 @@ public sealed class HeStore(AppDbContext db)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
 
+        // Identidade da competência é só o Nome: PeriodoInicio/PeriodoFim são derivados dos
+        // lançamentos reais (ver PlanilhaImportador), podem mudar levemente entre reimports
+        // da mesma competência — casar também por período faria um reimport criar uma
+        // competência duplicada em vez de atualizar a existente.
         var existentes = await db.Competencias.ToListAsync();
-        var ex = existentes.FirstOrDefault(c => c.Nome == d.Nome && c.PeriodoInicio == d.PeriodoInicio);
+        var ex = existentes.FirstOrDefault(c => c.Nome == d.Nome);
         int id;
         if (ex == null)
         {
@@ -53,7 +57,8 @@ public sealed class HeStore(AppDbContext db)
             id = ex.Id;
             foreach (var c in existentes) if (c.Id != id && c.Ativa) c.Ativa = false;
             await db.SaveChangesAsync();
-            ex.PeriodoFim = d.PeriodoFim; ex.ImportadaEm = DateTime.UtcNow; ex.UsuarioImportacao = usuario; ex.Ativa = true;
+            ex.PeriodoInicio = d.PeriodoInicio; ex.PeriodoFim = d.PeriodoFim;
+            ex.ImportadaEm = DateTime.UtcNow; ex.UsuarioImportacao = usuario; ex.Ativa = true;
             await db.SaveChangesAsync();
         }
 
