@@ -15,6 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends libldap2 ca-cer
     && rm -rf /var/lib/apt/lists/*
 COPY deploy/ad-ca.pem /usr/local/share/ca-certificates/ad-ca.crt
 RUN update-ca-certificates
+# libldap NAO consulta o bundle do update-ca-certificates sozinho (mecanismo de confianca
+# TLS proprio, separado do OpenSSL do sistema) — sem isso, LdapConnection.Bind() falha com
+# "The LDAP server is unavailable." mesmo com o certificado correto instalado no sistema.
+ENV LDAPTLS_CACERT=/usr/local/share/ca-certificates/ad-ca.crt
 COPY --from=build /out .
 ENV ASPNETCORE_URLS=http://+:8080
 # Forwarded headers NÃO são ligados via ASPNETCORE_FORWARDEDHEADERS_ENABLED (anti-spoofing,
