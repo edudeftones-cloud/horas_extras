@@ -23,10 +23,19 @@ public static class PlanilhaImportador
 
         var wsMapa = wb.TryGetWorksheet(AbaMapa, out var m) ? m : null;
         var wsExtras = wb.TryGetWorksheet(AbaExtras, out var e) ? e : null;
-        if (wsMapa == null) res.Erros.Add("Aba 'GESTORES POR SEÇÃO' ausente.");
-        if (wsExtras == null) res.Erros.Add("Aba 'EXTRAS' ausente.");
         if (wsMapa == null || wsExtras == null)
         {
+            if (PareceFolha(wb))
+            {
+                res.Erros.Add("Esta planilha parece ser um extrato de folha (REL HORAS EXTRAS - GESTOR " +
+                    "MM-AAAA.xlsx) — use a importação \"Folha de horas extras (Evolução Mensal)\", não " +
+                    "\"Importar competência\".");
+            }
+            else
+            {
+                if (wsMapa == null) res.Erros.Add("Aba 'GESTORES POR SEÇÃO' ausente.");
+                if (wsExtras == null) res.Erros.Add("Aba 'EXTRAS' ausente.");
+            }
             res.Abortar = true;
             return res;
         }
@@ -277,6 +286,24 @@ public static class PlanilhaImportador
         if (nGer != "") { alguma = true; if (nGer != s.NormGerencia) difere = true; }
         if (nDir != "") { alguma = true; if (nDir != s.NormDiretoria) difere = true; }
         return alguma && difere;
+    }
+
+    // Detecta o formato do extrato de folha (REL HORAS EXTRAS - GESTOR MM-AAAA.xlsx) pra dar
+    // uma dica melhor quando alguém sobe a planilha errada em "Importar competência".
+    private static bool PareceFolha(XLWorkbook wb)
+    {
+        foreach (var ws in wb.Worksheets)
+        {
+            foreach (var r in ws.RowsUsed().Take(5))
+            {
+                var cabecalhos = r.CellsUsed().Select(c => Texto.Norm(TextoDe(c))).ToList();
+                var temDescEvento = cabecalhos.Any(n => n.StartsWith("DESC") && n.Contains("EVENTO"));
+                var temValorEvento = cabecalhos.Any(n => n.Contains("VALOR") && n.Contains("EVENTO"));
+                if (temDescEvento && temValorEvento)
+                    return true;
+            }
+        }
+        return false;
     }
 
     private static string SiglaDe(string descricao)
