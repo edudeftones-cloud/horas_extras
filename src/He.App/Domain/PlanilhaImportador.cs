@@ -74,6 +74,17 @@ public static class PlanilhaImportador
             });
         }
 
+        // O período digitado no formulário só serve pra validar/avisar (linha fora do
+        // período é mantida, não descartada — ver aviso acima). O período GRAVADO da
+        // competência é sempre o intervalo real dos lançamentos aceitos: assim a régua e
+        // tudo que depende de PeriodoInicio/PeriodoFim nunca depende de digitação manual
+        // acertar — corresponde sempre aos dias que realmente existem na planilha.
+        if (res.Dados.Lancamentos.Count > 0)
+        {
+            res.Dados.PeriodoInicio = res.Dados.Lancamentos.Min(l => l.Data);
+            res.Dados.PeriodoFim = res.Dados.Lancamentos.Max(l => l.Data);
+        }
+
         ChecarInvariantes(res);
         return res;
     }
