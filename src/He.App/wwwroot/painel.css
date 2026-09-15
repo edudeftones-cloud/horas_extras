@@ -153,8 +153,10 @@ main:focus{outline:none}
 /* ---------- régua de competência (assinatura) ---------- */
 .regua{display:flex;gap:3px;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:var(--sp-2);margin-top:var(--sp-2)}
 .regua .dia-col{display:flex;flex-direction:column;align-items:center;gap:3px;flex:1 0 18px;min-width:18px}
-.regua .dia-lbl{font-size:.56rem;color:var(--ink-3);font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.regua .dia-col.mes-novo{margin-left:var(--sp-1);padding-left:var(--sp-1);border-left:1px dashed var(--line)}
+.regua .dia-lbl{font-size:.56rem;color:var(--ink-3);font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .regua .dia-lbl.wk{color:var(--amber-ink)}
+.regua .dia-col.mes-novo .dia-lbl{color:var(--ink);font-weight:700}
 .regua .dia{width:100%;height:56px;border:1px solid transparent;padding:0;border-radius:var(--r-sm);cursor:pointer;background:color-mix(in oklch,var(--bar) calc(var(--i,0)*100%),var(--bar-soft))}
 .regua .dia.wk{background:color-mix(in oklch,var(--amber) calc(var(--i,0)*100%),var(--amber-soft))}
 .regua .dia:hover{border-color:var(--ink-3)}

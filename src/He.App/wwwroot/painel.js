@@ -304,15 +304,20 @@ function buildRegua(rows) {
   const byDay = new Map();
   rows.forEach(r => byDay.set(r[1], (byDay.get(r[1]) || 0) + r[3]));
   const max = Math.max(...dias.map(x => byDay.get(x.key) || 0), 1);
+  let mesAnterior = null;
   dias.forEach(({ key, date: dt }) => {
     const v = byDay.get(key) || 0;
     const dow = dt.getDay();
     const wk = dow === 0 || dow === 6;
+    // Vira mês (ex.: período 20/08 a 07/09): sem isto o rótulo pula de "31" pra "01" sem
+    // aviso, parecendo um dia voltando no tempo. Marca o 1º dia de cada mês com "D/M".
+    const viraMes = dt.getMonth() !== mesAnterior;
+    mesAnterior = dt.getMonth();
     const col = document.createElement('div');
-    col.className = 'dia-col';
+    col.className = 'dia-col' + (viraMes ? ' mes-novo' : '');
     const lbl = document.createElement('span');
     lbl.className = 'dia-lbl' + (wk ? ' wk' : '');
-    lbl.textContent = pad2(dt.getDate());
+    lbl.textContent = viraMes ? (dt.getDate() + '/' + (dt.getMonth() + 1)) : pad2(dt.getDate());
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dia' + (wk ? ' wk' : '');
