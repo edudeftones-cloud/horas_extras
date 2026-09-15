@@ -205,7 +205,15 @@ tiposEstaticos.Mappings[".css"] = "text/css; charset=utf-8";
 tiposEstaticos.Mappings[".js"] = "text/javascript; charset=utf-8";
 tiposEstaticos.Mappings[".json"] = "application/json; charset=utf-8";
 tiposEstaticos.Mappings[".svg"] = "image/svg+xml; charset=utf-8";
-var opcoesEstaticas = new StaticFileOptions { ContentTypeProvider = tiposEstaticos };
+var opcoesEstaticas = new StaticFileOptions
+{
+    ContentTypeProvider = tiposEstaticos,
+    // Sem isto o navegador cacheia HTML/JS estático por heurística (sem Cache-Control
+    // explícito) mesmo depois de um redeploy — troca de conteúdo passa despercebida até
+    // um hard refresh manual. "no-cache" revalida sempre (ETag/Last-Modified), barato.
+    OnPrepareResponse = ctx =>
+        ctx.Context.Response.Headers.CacheControl = "no-cache",
+};
 
 app.UseAuthentication();
 
