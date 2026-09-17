@@ -211,6 +211,69 @@ public class AdminApiTests
     }
 
     [Fact]
+    public async Task Evolucao_gestor_vinculado_ve_apenas_a_propria_area()
+    {
+        using var host = await CriarAsync(f => { f.EhAuditor = false; f.GruposAuditor = false; });
+        await SeedVinculoAsync(host.Factory, FakeLdapLogin.SidFixo, "edu", Texto.Norm("G1"));
+        await SeedFolhaAsync(host.Factory, new FolhaDados
+        {
+            Nome = "04/2026",
+            Ano = 2026,
+            Mes = 4,
+            Lancamentos =
+            {
+                new FolhaLancamentoDados { Chapa = "1", Nome = "A", Secao = "S1", Supervisor = "X", Gerencia = "G1", Diretoria = "D1", Evento = "HE100", Horas = 5, Valor = 200 },
+                new FolhaLancamentoDados { Chapa = "2", Nome = "B", Secao = "S2", Supervisor = "Y", Gerencia = "G2", Diretoria = "D2", Evento = "HE60", Horas = 3, Valor = 90 },
+            }
+        });
+
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" });
+
+        var r = await c.GetAsync("/api/admin/evolucao");
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+
+        var colaboradores = root.GetProperty("colaboradores").EnumerateArray().ToList();
+        Assert.Single(colaboradores);
+        Assert.Equal("A", colaboradores[0].GetProperty("nome").GetString());
+        Assert.Equal(200m, root.GetProperty("kpis").GetProperty("valor").GetDecimal());
+
+        // Opções de filtro expostas ao gestor já vêm restritas à própria área — nunca a de
+        // outro gestor, mesmo que ele tente forçar dir/ger/sup na query string.
+        var diretorias = root.GetProperty("filtros").GetProperty("diretorias").EnumerateArray()
+            .Select(x => x.GetString()).ToList();
+        Assert.Contains("D1", diretorias);
+        Assert.DoesNotContain("D2", diretorias);
+
+        var burlado = await c.GetAsync("/api/admin/evolucao?dir=D2");
+        Assert.Equal(200, (int)burlado.StatusCode);
+        using var docBurlado = Json(await burlado.Content.ReadAsStringAsync());
+        Assert.Empty(docBurlado.RootElement.GetProperty("colaboradores").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Evolucao_gestor_sem_vinculo_403_semVinculo()
+    {
+        using var host = await CriarAsync(f => { f.EhAuditor = false; f.GruposAuditor = false; });
+        await SeedFolhaAsync(host.Factory, new FolhaDados
+        {
+            Nome = "04/2026",
+            Ano = 2026,
+            Mes = 4,
+            Lancamentos = { new FolhaLancamentoDados { Chapa = "1", Nome = "A", Secao = "S1", Supervisor = "X", Gerencia = "G1", Diretoria = "D1", Evento = "HE100", Horas = 5, Valor = 200 } }
+        });
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" });
+
+        var r = await c.GetAsync("/api/admin/evolucao");
+        Assert.Equal(403, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        Assert.Equal("semVinculo", doc.RootElement.GetProperty("motivo").GetString());
+    }
+
+    [Fact]
     public async Task Ad_search_com_q_curto_400()
     {
         using var host = await CriarAsync();

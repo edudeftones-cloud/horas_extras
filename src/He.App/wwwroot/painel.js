@@ -50,6 +50,8 @@ function pintarIdentidade(me) {
   if (rotulo) h += '<span class="role">' + rotulo + '</span>';
   if (me.papel === 'auditor') {
     h += '<a href="admin/import.html">Administração</a>';
+  }
+  if (me.papel === 'auditor' || me.papel === 'gestor') {
     const tp4 = $('tab-p4');
     if (tp4) tp4.hidden = false;
   }

@@ -1,6 +1,7 @@
 /* Aba "Evolução Mensal" — folha por competência (ECharts self-hosted).
-   Self-contained: define window.EVO consumido por painel.js (go('p4')). Só fica visível
-   a auditores (tab escondida no HTML/JS); a API /api/admin/evolucao é quem protege de fato. */
+   Self-contained: define window.EVO consumido por painel.js (go('p4')). Visível a
+   auditores e gestores (tab escondida no HTML/JS para os demais); a API
+   /api/admin/evolucao é quem protege de fato — e também escopa gestor à própria área. */
 (function () {
   'use strict';
 

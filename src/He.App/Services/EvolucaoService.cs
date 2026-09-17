@@ -4,11 +4,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace He.App.Services;
 
-/// Agrega a folha (por competência) para a aba "Evolução Mensal" (admin-only, sempre o total).
+/// Agrega a folha (por competência) para a aba "Evolução Mensal": total para auditor,
+/// restrito à própria hierarquia (diretoria/gerência/supervisão) para gestor.
 public sealed class EvolucaoService(HeStore store)
 {
     public async Task<object?> MontarAsync(IReadOnlyCollection<int>? competenciaIds,
-        string? dir, string? ger, string? sup)
+        string? dir, string? ger, string? sup, string? escopoPessoaNorm = null)
     {
         var todas = await store.ListarFolhaCompetenciasAsync();
         if (todas.Count == 0) return null;
@@ -20,6 +21,17 @@ public sealed class EvolucaoService(HeStore store)
 
         var ids = selecionadas.Select(c => c.Id).ToList();
         var baseRows = await store.FolhaLancamentosDe(ids).ToListAsync();
+
+        // Gestor (não-auditor): restringe à própria hierarquia antes de tudo — nunca confia
+        // em dir/ger/sup vindos da query, senão um gestor poderia enxergar outra área só
+        // trocando o parâmetro. Escopo idêntico ao EscopoService (supervisor/gerência/diretoria).
+        if (escopoPessoaNorm is { Length: > 0 })
+        {
+            baseRows = baseRows.Where(l =>
+                l.NormSupervisor == escopoPessoaNorm
+                || l.NormGerencia == escopoPessoaNorm
+                || l.NormDiretoria == escopoPessoaNorm).ToList();
+        }
 
         // Opções dos filtros vêm do recorte por competência+escopo (não do filtro atual),
         // para que as opções não desapareçam ao filtrar.

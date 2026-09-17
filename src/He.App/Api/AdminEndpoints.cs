@@ -6,6 +6,7 @@ using He.App.Domain;
 using He.App.Identity;
 using He.App.Services;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -274,12 +275,25 @@ public static class AdminEndpoints
             return ok ? Results.NoContent() : Results.NotFound();
         });
 
-        admin.MapGet("/evolucao", async (int[]? comp, string? dir, string? ger, string? sup,
-                EvolucaoService evo, HttpContext ctx) =>
+        // Fora do grupo "admin" (Auditor-only) de propósito: auditor e gestor acessam, cada
+        // um no seu recorte — mesmo padrão de /api/dados. Autorização mínima vem do
+        // FallbackPolicy (usuário autenticado); o escopo real é aplicado dentro do handler.
+        app.MapGet("/api/admin/evolucao", async (int[]? comp, string? dir, string? ger, string? sup,
+                EvolucaoService evo, HttpContext ctx, IAuthorizationService authz, HeStore store, ICurrentUser cu) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
 
-            var payload = await evo.MontarAsync(comp, dir, ger, sup);
+            var ehAuditor = (await authz.AuthorizeAsync(ctx.User, "Auditor")).Succeeded;
+            string? escopoPessoa = null;
+            if (!ehAuditor)
+            {
+                var vinculo = await store.PorSidAsync(cu.Sid);
+                if (vinculo is null)
+                    return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
+                escopoPessoa = vinculo.NormNome;
+            }
+
+            var payload = await evo.MontarAsync(comp, dir, ger, sup, escopoPessoa);
             if (payload is null)
                 return Results.Json(new { motivo = "semFolha" }, statusCode: 404);
 
