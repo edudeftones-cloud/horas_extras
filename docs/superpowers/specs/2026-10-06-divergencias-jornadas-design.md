@@ -40,7 +40,7 @@ DivergenciaCompetencia
 ├── PeriodoFim (DateOnly)
 ├── ImportadaEm (DateTime)
 ├── UsuarioImportacao (string)
-└── CompetenciaId (int?, FK → Competencia) — vínculo com o período de extras
+└── CompetenciaId (int, FK → Competencia) — vínculo obrigatório com o período de extras
 
 DivergenciaLancamento
 ├── Id (int, PK)
@@ -103,6 +103,7 @@ Mesmo padrão de `FolhaImportador`:
 - Mapeamento de colunas por nome normalizado (cabeçalho flexível)
 - Detecta a aba pelo conjunto de cabeçalhos: `CHAPA` + `EXTRA EXECUTADAS (ACIMA DE 2HRS)` + `INTRAJORNADA`
 - Período extraído da coluna PERIODO (ex.: "20/08/2026 à 19/09/2026")
+- Se o parsing do período falhar (formato inesperado, ausente): adicionar a `Erros` e setar `Abortar = true` — mesmo padrão do `FolhaImportador`
 
 Colunas obrigatórias para detecção: CHAPA, NOME, SECAO, DATA, pelo menos uma coluna de divergência.
 
@@ -205,11 +206,13 @@ Nova section `<section class="page" id="p5">` com o layout descrito abaixo.
 **5 KPIs** (cards `.kpi` clicáveis, selecionam o tipo de divergência):
 | KPI | Label | Unidade | Cor |
 |-----|-------|---------|-----|
-| 0 | Extras acima de 2h | ocorrências | verde (#1e7a3c) |
-| 1 | Intrajornada | ocorrências | azul (#3b82c4) |
-| 2 | 7 dias ou mais sem folga | ocorrências | azul-escuro (#1f4e79) |
-| 3 | Interjornada | ocorrências | verde-claro (#7cb342) |
-| 4 | Batidas incluídas | qtd batidas | amarelo (#c9a000) |
+| 0 | Extras acima de 2h | ocorrências | verde (#1e7a3c) | CLT art. 59 — excesso habitual configura risco trabalhista |
+| 1 | Intrajornada | ocorrências | azul (#3b82c4) | CLT art. 71 — intervalo mínimo de 1h para jornada >6h |
+| 2 | 7 dias ou mais sem folga | ocorrências | azul-escuro (#1f4e79) | CLT art. 67 — repouso semanal remunerado obrigatório |
+| 3 | Interjornada | ocorrências | verde-claro (#7cb342) | CLT art. 66 — mínimo 11h entre jornadas |
+| 4 | Batidas incluídas | qtd batidas | amarelo (#c9a000) | Registro manual — requer verificação de conformidade |
+
+Cada KPI exibe tooltip com o contexto legal acima (legenda de risco compliance).
 
 **Card "Por gerência"** — barras horizontais (componente `bars()` local ou reutilizado), clicáveis para filtrar. Tag com total.
 
@@ -255,7 +258,9 @@ Resposta (formato compacto, arrays indexados para economia de payload):
 }
 ```
 
-Onde `people[chapa] = [nome, idxSecao, idxFuncao, idxSupervisao, idxGerencia, turno, horario]` e `rows = [indTipo, chapa, data, valor]`.
+Ordem dos campos (contrato da API — não reordenar sem versionar):
+- `people[chapa]` = `[nome, idxSecao, idxFuncao, idxSupervisao, idxGerencia, turno, horario]` (índices 0-6)
+- `rows` = `[indTipo, chapa, data, valor]` (índices 0-3)
 
 Os 5 tipos de divergência (IND):
 ```
@@ -275,13 +280,20 @@ Componentes novos mínimos — a maioria reutiliza classes existentes:
 - `.seg` — segmented button (novo, ~15 linhas de CSS)
 - `.matrix` — tabela cruzada (novo, ~30 linhas de CSS baseado no HTML de referência)
 
-## 5. Fora de escopo
+## 5. Fora de escopo (v1.0)
 
 - Alteração no formato das planilhas de origem (sistemas externos)
 - Dashboard separado/independente
 - Notificações/alertas automáticos por divergência
-- Exportação CSV/XLSX das divergências (pode ser adicionado depois)
 - Integração com ponto eletrônico em tempo real
+- Workflow de aprovação/sign-off (processo externo ao sistema)
+- Indicadores pareados (violação detectada + violação corrigida) — requer processo de resolução que ainda não existe
+
+## 5.1 Roadmap v1.1
+
+- **Exportação CSV** das divergências (filtradas pela visão atual)
+- **Tendência mês-a-mês** nos KPIs (requer ≥2 competências importadas; mostra delta e seta)
+- **Preview de upload** (dry-run que valida e mostra resultado antes de confirmar a importação)
 
 ## 6. Verificação fim-a-fim
 
@@ -295,3 +307,5 @@ Componentes novos mínimos — a maioria reutiliza classes existentes:
 8. Gráficos renderizam com ECharts
 9. Tabela de colaboradores é paginada, buscável, expandível
 10. Matriz gerência × divergência é sortável
+11. Auto-detecção testada com cada planilha real (Extras, Folha, Divergências) + arquivo não-reconhecido → retorna Desconhecido sem crash
+12. Upload de arquivo corrompido/vazio → erro claro, sem efeito colateral no banco
