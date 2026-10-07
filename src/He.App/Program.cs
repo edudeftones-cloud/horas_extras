@@ -104,6 +104,8 @@ builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddHostedService<BackupAgendado>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+    o.MultipartBodyLengthLimit = 52_428_800);
 
 // Saúde: "live" só o processo; "ready" inclui banco e alcançabilidade do LDAPS.
 builder.Services.AddHealthChecks()

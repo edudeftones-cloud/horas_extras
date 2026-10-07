@@ -443,6 +443,42 @@ public class AdminApiTests
         Assert.Empty(await db.Competencias.AsNoTracking().ToListAsync());
     }
 
+    [Fact]
+    public async Task Import_rejeita_arquivo_com_magic_bytes_invalidos()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        // Arquivo que não começa com ZIP magic bytes (50 4B 03 04)
+        var fakeXlsx = System.Text.Encoding.UTF8.GetBytes("isto não é um xlsx válido");
+        var r = await c.ImportarAsync("/api/admin/import", "Test", "2026-01-01", "2026-01-31", fakeXlsx);
+        Assert.Equal(400, (int)r.StatusCode);
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Contains("cabeçalho incorreto", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Import_rejeita_arquivo_muito_grande()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        // Criar arquivo com >50MB
+        var largeArray = new byte[50_000_001];
+        // Adicionar ZIP magic bytes no início para passar pela validação de magic bytes
+        largeArray[0] = 0x50;
+        largeArray[1] = 0x4B;
+        largeArray[2] = 0x03;
+        largeArray[3] = 0x04;
+
+        var r = await c.ImportarAsync("/api/admin/import", "Test", "2026-01-01", "2026-01-31", largeArray);
+        Assert.Equal(400, (int)r.StatusCode);
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Contains("50 MB", body);
+    }
+
     // ----- helpers ---------------------------------------------------------
 
     private static CompetenciaDados CenarioRelatorio() => new()

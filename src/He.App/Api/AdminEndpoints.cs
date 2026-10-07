@@ -133,7 +133,7 @@ public static class AdminEndpoints
             });
 
         admin.MapPost("/import", async (HttpContext ctx, IAntiforgery af,
-                ImportacaoService imp, ICurrentUser cu) =>
+                ImportacaoService imp, ICurrentUser cu, IMemoryCache cache) =>
         {
             try
             {
@@ -187,8 +187,15 @@ public static class AdminEndpoints
                 return Results.Json(new { erro = "Datas 'inicio'/'fim' inválidas (esperado yyyy-MM-dd)." }, statusCode: 400);
             if (f < ini)
                 return Results.Json(new { erro = "'fim' deve ser maior ou igual a 'inicio'." }, statusCode: 400);
-            if (arquivo is null || arquivo.Length == 0)
-                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+
+            var errArq = ValidarArquivo(arquivo);
+            if (errArq is not null)
+                return Results.Json(new { erro = errArq }, statusCode: 400);
+            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            if (errMagic is not null)
+                return Results.Json(new { erro = errMagic }, statusCode: 400);
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
 
             using var stream = arquivo.OpenReadStream();
             var res = await imp.ImportarAsync(stream, nome, ini, f, cu.Sam);
@@ -208,7 +215,7 @@ public static class AdminEndpoints
         });
 
         admin.MapPost("/folha/import", async (HttpContext ctx, IAntiforgery af,
-                FolhaImportacaoService imp, ICurrentUser cu) =>
+                FolhaImportacaoService imp, ICurrentUser cu, IMemoryCache cache) =>
         {
             try
             {
@@ -231,8 +238,15 @@ public static class AdminEndpoints
 
             var arquivo = form.Files.GetFile("arquivo");
             var competencia = form["competencia"].ToString();
-            if (arquivo is null || arquivo.Length == 0)
-                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+
+            var errArq = ValidarArquivo(arquivo);
+            if (errArq is not null)
+                return Results.Json(new { erro = errArq }, statusCode: 400);
+            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            if (errMagic is not null)
+                return Results.Json(new { erro = errMagic }, statusCode: 400);
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
 
             using var stream = arquivo.OpenReadStream();
             var res = await imp.ImportarAsync(stream, string.IsNullOrWhiteSpace(competencia) ? null : competencia, cu.Sam);
@@ -276,7 +290,7 @@ public static class AdminEndpoints
         });
 
         admin.MapPost("/divergencias/import", async (HttpContext ctx, IAntiforgery af,
-                DivergenciaImportacaoService imp, HeStore store, ICurrentUser cu) =>
+                DivergenciaImportacaoService imp, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
             try { await af.ValidateRequestAsync(ctx); }
             catch (AntiforgeryValidationException)
@@ -289,8 +303,15 @@ public static class AdminEndpoints
             catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
 
             var arquivo = form.Files.GetFile("arquivo");
-            if (arquivo is null || arquivo.Length == 0)
-                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+
+            var errArq = ValidarArquivo(arquivo);
+            if (errArq is not null)
+                return Results.Json(new { erro = errArq }, statusCode: 400);
+            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            if (errMagic is not null)
+                return Results.Json(new { erro = errMagic }, statusCode: 400);
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
 
             var ativa = await store.AtivaAsync();
             if (ativa is null)
@@ -334,7 +355,7 @@ public static class AdminEndpoints
 
         admin.MapPost("/import-unificado", async (HttpContext ctx, IAntiforgery af,
                 ImportacaoService impExtras, FolhaImportacaoService impFolha,
-                DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu) =>
+                DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
             try { await af.ValidateRequestAsync(ctx); }
             catch (AntiforgeryValidationException)
@@ -357,11 +378,20 @@ public static class AdminEndpoints
             if (arquivos.Count > 3)
                 return Results.Json(new { erro = "Máximo de 3 arquivos permitidos." }, statusCode: 400);
 
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
+
             var resultados = new List<object>();
             var tiposEncontrados = new HashSet<TipoPlanilha>();
 
             foreach (var arq in arquivos)
             {
+                if (arq.Length > 50_000_000)
+                {
+                    resultados.Add(new { arquivo = arq.FileName, tipo = "Erro", erro = "Arquivo excede 50 MB." });
+                    continue;
+                }
+
                 using var ms = new MemoryStream();
                 await arq.CopyToAsync(ms);
                 ms.Position = 0;
@@ -627,5 +657,49 @@ public static class AdminEndpoints
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();
+    }
+
+    private static readonly byte[] ZipMagic = { 0x50, 0x4B, 0x03, 0x04 };
+
+    private static string? ValidarArquivo(IFormFile? arquivo)
+    {
+        if (arquivo is null || arquivo.Length == 0)
+            return "Anexe o arquivo .xlsx no campo correspondente.";
+        if (arquivo.Length > 50_000_000)
+            return "Arquivo excede o limite de 50 MB.";
+        var ct = arquivo.ContentType ?? "";
+        if (!ct.Contains("spreadsheetml", StringComparison.OrdinalIgnoreCase)
+            && !ct.Contains("openxmlformats", StringComparison.OrdinalIgnoreCase)
+            && !ct.Contains("octet-stream", StringComparison.OrdinalIgnoreCase)
+            && !ct.Contains("zip", StringComparison.OrdinalIgnoreCase))
+            return $"Tipo de arquivo não aceito: '{ct}'. Envie um .xlsx.";
+        return null;
+    }
+
+    private static async Task<string?> ValidarMagicBytesAsync(IFormFile arquivo)
+    {
+        using var peek = arquivo.OpenReadStream();
+        var buf = new byte[4];
+        var lidos = await peek.ReadAsync(buf.AsMemory(0, 4));
+        if (lidos < 4 || !buf.AsSpan().SequenceEqual(ZipMagic))
+            return "Arquivo não é um .xlsx válido (cabeçalho incorreto).";
+        return null;
+    }
+
+    private static bool UploadEstourou(IMemoryCache cache, string sam)
+    {
+        var chave = "upload:" + sam;
+        var agora = DateTime.UtcNow;
+        var janela = TimeSpan.FromHours(1);
+        if (!cache.TryGetValue(chave, out JanelaContador? j) || j is null
+            || agora - j.Inicio >= janela)
+            j = new JanelaContador { Inicio = agora, Contagem = 0 };
+
+        if (j.Contagem >= 5)
+            return true;
+
+        j.Contagem++;
+        cache.Set(chave, j, janela + TimeSpan.FromMinutes(5));
+        return false;
     }
 }
