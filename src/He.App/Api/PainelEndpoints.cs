@@ -323,15 +323,15 @@ public static class PainelEndpoints
         foreach (var l in lancs.OrderBy(l => l.Chapa, StringComparer.Ordinal).ThenBy(l => l.Data))
         {
             if (l.ExtraAcima2h is { Length: > 0 })
-                rows.Add(new object[] { 0, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.ExtraAcima2h });
+                rows.Add(new object[] { (int)DivergenciaTipo.ExtraAcima2h, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.ExtraAcima2h });
             if (l.Intrajornada is { Length: > 0 })
-                rows.Add(new object[] { 1, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Intrajornada });
+                rows.Add(new object[] { (int)DivergenciaTipo.Intrajornada, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Intrajornada });
             if (l.Dias7SemFolga is { Length: > 0 })
-                rows.Add(new object[] { 2, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Dias7SemFolga });
+                rows.Add(new object[] { (int)DivergenciaTipo.Dias7SemFolga, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Dias7SemFolga });
             if (l.Interjornada is { Length: > 0 })
-                rows.Add(new object[] { 3, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Interjornada });
+                rows.Add(new object[] { (int)DivergenciaTipo.Interjornada, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Interjornada });
             if (l.BatidasIncluidas is > 0)
-                rows.Add(new object[] { 4, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.BatidasIncluidas.Value.ToString() });
+                rows.Add(new object[] { (int)DivergenciaTipo.BatidasIncluidas, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.BatidasIncluidas.Value.ToString() });
         }
 
         return new
