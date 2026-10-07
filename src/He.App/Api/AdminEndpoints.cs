@@ -275,6 +275,152 @@ public static class AdminEndpoints
             return ok ? Results.NoContent() : Results.NotFound();
         });
 
+        admin.MapPost("/divergencias/import", async (HttpContext ctx, IAntiforgery af,
+                DivergenciaImportacaoService imp, HeStore store, ICurrentUser cu) =>
+        {
+            try { await af.ValidateRequestAsync(ctx); }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+
+            IFormCollection form;
+            try { form = await ctx.Request.ReadFormAsync(); }
+            catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
+
+            var arquivo = form.Files.GetFile("arquivo");
+            if (arquivo is null || arquivo.Length == 0)
+                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+
+            var ativa = await store.AtivaAsync();
+            if (ativa is null)
+                return Results.Json(new { erro = "Nenhuma competência ativa. Importe primeiro a planilha de extras." }, statusCode: 400);
+
+            using var stream = arquivo.OpenReadStream();
+            var res = await imp.ImportarAsync(stream, ativa.Id, cu.Sam);
+
+            if (!res.Sucesso)
+                return Results.Json(new { erro = res.Erro ?? "Falha na importação.", erros = res.Erros }, statusCode: 400);
+
+            return Results.Ok(new
+            {
+                divergenciaCompetenciaId = res.DivergenciaCompetenciaId,
+                competencia = res.Competencia,
+                lancamentos = res.Lancamentos,
+                colaboradores = res.Colaboradores,
+                erros = res.Erros,
+                avisos = res.Avisos,
+            });
+        });
+
+        admin.MapGet("/divergencias/competencias", async (HttpContext ctx, HeStore store) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var lista = await store.ListarDivergenciaCompetenciasAsync();
+            return Results.Ok(lista.Select(c => new { c.Id, c.Nome, c.PeriodoInicio, c.PeriodoFim, c.ImportadaEm, c.CompetenciaId }));
+        });
+
+        admin.MapDelete("/divergencias/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af,
+                HeStore store, ICurrentUser cu) =>
+        {
+            try { await af.ValidateRequestAsync(ctx); }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+            var ok = await store.ExcluirDivergenciaCompetenciaAsync(id, cu.Sam);
+            return ok ? Results.NoContent() : Results.NotFound();
+        });
+
+        admin.MapPost("/import-unificado", async (HttpContext ctx, IAntiforgery af,
+                ImportacaoService impExtras, FolhaImportacaoService impFolha,
+                DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu) =>
+        {
+            try { await af.ValidateRequestAsync(ctx); }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
+            }
+
+            IFormCollection form;
+            try { form = await ctx.Request.ReadFormAsync(); }
+            catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
+
+            var nome = form["nome"].ToString().Trim();
+            var inicio = form["inicio"].ToString();
+            var fim = form["fim"].ToString();
+            var competencia = form["competencia"].ToString();
+
+            var arquivos = form.Files.GetFiles("arquivos");
+            if (arquivos.Count == 0)
+                return Results.Json(new { erro = "Nenhum arquivo enviado." }, statusCode: 400);
+            if (arquivos.Count > 3)
+                return Results.Json(new { erro = "Máximo de 3 arquivos permitidos." }, statusCode: 400);
+
+            var resultados = new List<object>();
+            var tiposEncontrados = new HashSet<TipoPlanilha>();
+
+            foreach (var arq in arquivos)
+            {
+                using var ms = new MemoryStream();
+                await arq.CopyToAsync(ms);
+                ms.Position = 0;
+
+                TipoPlanilha tipo;
+                try { tipo = PlanilhaDetector.Detectar(ms); ms.Position = 0; }
+                catch { resultados.Add(new { arquivo = arq.FileName, tipo = "Erro", erro = "Arquivo corrompido." }); continue; }
+
+                if (tipo == TipoPlanilha.Desconhecido)
+                {
+                    resultados.Add(new { arquivo = arq.FileName, tipo = "Desconhecido", erro = "Tipo não reconhecido." });
+                    continue;
+                }
+
+                if (tiposEncontrados.Contains(tipo))
+                {
+                    resultados.Add(new { arquivo = arq.FileName, tipo = tipo.ToString(), erro = $"Tipo duplicado ({tipo})." });
+                    continue;
+                }
+                tiposEncontrados.Add(tipo);
+
+                switch (tipo)
+                {
+                    case TipoPlanilha.Extras:
+                        if (nome.Length == 0)
+                        {
+                            resultados.Add(new { arquivo = arq.FileName, tipo = "Extras", erro = "Campo 'nome' é obrigatório para planilha de extras." });
+                            break;
+                        }
+                        if (!TentarData(inicio, out var ini) || !TentarData(fim, out var f))
+                        {
+                            resultados.Add(new { arquivo = arq.FileName, tipo = "Extras", erro = "Datas 'inicio'/'fim' inválidas." });
+                            break;
+                        }
+                        var rExtras = await impExtras.ImportarAsync(ms, nome, ini, f, cu.Sam);
+                        resultados.Add(new { arquivo = arq.FileName, tipo = "Extras", sucesso = rExtras.Sucesso, lancamentos = rExtras.Lancamentos, secoes = rExtras.Secoes, erros = rExtras.Erros, avisos = rExtras.Avisos, erro = rExtras.Erro });
+                        break;
+
+                    case TipoPlanilha.Folha:
+                        var rFolha = await impFolha.ImportarAsync(ms, string.IsNullOrWhiteSpace(competencia) ? null : competencia, cu.Sam);
+                        resultados.Add(new { arquivo = arq.FileName, tipo = "Folha", sucesso = rFolha.Sucesso, lancamentos = rFolha.Lancamentos, colaboradores = rFolha.Colaboradores, erros = rFolha.Erros, avisos = rFolha.Avisos, erro = rFolha.Erro });
+                        break;
+
+                    case TipoPlanilha.Divergencias:
+                        var ativa = await store.AtivaAsync();
+                        if (ativa is null)
+                        {
+                            resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", erro = "Importe extras primeiro (necessária competência ativa)." });
+                            break;
+                        }
+                        var rDiv = await impDiv.ImportarAsync(ms, ativa.Id, cu.Sam);
+                        resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", sucesso = rDiv.Sucesso, lancamentos = rDiv.Lancamentos, colaboradores = rDiv.Colaboradores, erros = rDiv.Erros, avisos = rDiv.Avisos, erro = rDiv.Erro });
+                        break;
+                }
+            }
+
+            return Results.Ok(new { resultados });
+        });
+
         // Fora do grupo "admin" (Auditor-only) de propósito: auditor e gestor acessam, cada
         // um no seu recorte — mesmo padrão de /api/dados. Autorização mínima vem do
         // FallbackPolicy (usuário autenticado); o escopo real é aplicado dentro do handler.

@@ -15,6 +15,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<AuditoriaAdmin> AuditoriaAdmin => Set<AuditoriaAdmin>();
     public DbSet<FolhaCompetencia> FolhaCompetencias => Set<FolhaCompetencia>();
     public DbSet<FolhaLancamento> FolhaLancamentos => Set<FolhaLancamento>();
+    public DbSet<DivergenciaCompetencia> DivergenciaCompetencias => Set<DivergenciaCompetencia>();
+    public DbSet<DivergenciaLancamento> DivergenciaLancamentos => Set<DivergenciaLancamento>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -48,6 +50,14 @@ public sealed class AppDbContext : DbContext
         b.Entity<FolhaLancamento>().HasIndex(x => new { x.FolhaCompetenciaId, x.Chapa });
         b.Entity<FolhaLancamento>().HasIndex(x => new { x.FolhaCompetenciaId, x.NormSecao });
         b.Entity<FolhaLancamento>().HasOne<FolhaCompetencia>().WithMany().HasForeignKey(x => x.FolhaCompetenciaId)
+            .OnDelete(DeleteBehavior.Cascade);
+        b.Entity<DivergenciaCompetencia>().Property(x => x.Nome).HasMaxLength(80).IsRequired();
+        b.Entity<DivergenciaCompetencia>().HasIndex(x => x.CompetenciaId);
+        b.Entity<DivergenciaCompetencia>().HasOne<Competencia>().WithMany().HasForeignKey(x => x.CompetenciaId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<DivergenciaLancamento>().Property(x => x.Chapa).HasMaxLength(20);
+        b.Entity<DivergenciaLancamento>().HasIndex(x => new { x.DivergenciaCompetenciaId, x.NormSecao });
+        b.Entity<DivergenciaLancamento>().HasOne<DivergenciaCompetencia>().WithMany().HasForeignKey(x => x.DivergenciaCompetenciaId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

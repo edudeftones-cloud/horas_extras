@@ -1,0 +1,60 @@
+using He.App.Data;
+using He.App.Domain;
+
+namespace He.App.Services;
+
+public sealed class DivergenciaImportacaoResultadoDto
+{
+    public bool Sucesso { get; set; }
+    public int DivergenciaCompetenciaId { get; set; }
+    public string Competencia { get; set; } = "";
+    public int Lancamentos { get; set; }
+    public int Colaboradores { get; set; }
+    public List<string> Erros { get; set; } = new();
+    public List<string> Avisos { get; set; } = new();
+    public string? Erro { get; set; }
+}
+
+public sealed class DivergenciaImportacaoService(HeStore store)
+{
+    public async Task<DivergenciaImportacaoResultadoDto> ImportarAsync(Stream arquivo, int competenciaId, string usuario)
+    {
+        var res = new DivergenciaImportacaoResultadoDto();
+
+        DivergenciaImportResult importado;
+        try
+        {
+            importado = DivergenciaImportador.Importar(arquivo);
+        }
+        catch
+        {
+            res.Erro = "Arquivo inválido ou corrompido.";
+            return res;
+        }
+
+        res.Erros = importado.Erros;
+        res.Avisos = importado.Avisos;
+        if (importado.Abortar)
+        {
+            res.Erro = "Estrutura da planilha inválida.";
+            return res;
+        }
+
+        try
+        {
+            res.DivergenciaCompetenciaId = await store.SubstituirDivergenciaAsync(importado.Dados, competenciaId, usuario);
+        }
+        catch
+        {
+            res.Erro = "Não foi possível gravar a competência de divergências.";
+            return res;
+        }
+
+        res.Competencia = importado.Dados.Nome;
+        res.Lancamentos = importado.Dados.Lancamentos.Count;
+        res.Colaboradores = importado.Dados.Lancamentos
+            .Select(l => l.Chapa).Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).Count();
+        res.Sucesso = true;
+        return res;
+    }
+}

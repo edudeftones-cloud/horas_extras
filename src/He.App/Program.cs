@@ -98,6 +98,7 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
 builder.Services.AddScoped<HeStore>();
 builder.Services.AddScoped<ImportacaoService>();
 builder.Services.AddScoped<FolhaImportacaoService>();
+builder.Services.AddScoped<DivergenciaImportacaoService>();
 builder.Services.AddScoped<EvolucaoService>();
 builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<BackupService>();
@@ -156,6 +157,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
     await SchemaFolha.GarantirAsync(db);
+    await SchemaDivergencia.GarantirAsync(db);
 }
 
 // Ordem de segurança: allowlist (anti-DNS-rebinding) é o primeiro middleware; os forwarded

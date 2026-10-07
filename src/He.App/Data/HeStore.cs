@@ -217,4 +217,87 @@ public sealed class HeStore(AppDbContext db)
             .Where(e => e.Utc >= utc && e.Tipo == "tentativa")
             .OrderBy(e => e.Utc)
             .ToListAsync();
+
+    public Task<DivergenciaCompetencia?> DivergenciaDaCompetenciaAsync(int competenciaId)
+        => db.DivergenciaCompetencias.FirstOrDefaultAsync(d => d.CompetenciaId == competenciaId);
+
+    public IQueryable<DivergenciaLancamento> DivergenciaLancamentosDe(int divCompId)
+        => db.DivergenciaLancamentos.Where(l => l.DivergenciaCompetenciaId == divCompId);
+
+    public Task<List<DivergenciaCompetencia>> ListarDivergenciaCompetenciasAsync()
+        => db.DivergenciaCompetencias.OrderByDescending(d => d.PeriodoInicio).ToListAsync();
+
+    public async Task<int> SubstituirDivergenciaAsync(DivergenciaDados d, int competenciaId, string usuario)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var ex = await db.DivergenciaCompetencias.FirstOrDefaultAsync(c => c.CompetenciaId == competenciaId);
+        int id;
+        if (ex == null)
+        {
+            var nova = new DivergenciaCompetencia
+            {
+                Nome = d.Nome, PeriodoInicio = d.PeriodoInicio, PeriodoFim = d.PeriodoFim,
+                ImportadaEm = DateTime.UtcNow, UsuarioImportacao = usuario,
+                CompetenciaId = competenciaId,
+            };
+            db.DivergenciaCompetencias.Add(nova);
+            await db.SaveChangesAsync();
+            id = nova.Id;
+        }
+        else
+        {
+            id = ex.Id;
+            ex.Nome = d.Nome;
+            ex.PeriodoInicio = d.PeriodoInicio;
+            ex.PeriodoFim = d.PeriodoFim;
+            ex.ImportadaEm = DateTime.UtcNow;
+            ex.UsuarioImportacao = usuario;
+            db.DivergenciaLancamentos.RemoveRange(db.DivergenciaLancamentos.Where(l => l.DivergenciaCompetenciaId == id));
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var l in d.Lancamentos)
+            db.DivergenciaLancamentos.Add(new DivergenciaLancamento
+            {
+                DivergenciaCompetenciaId = id,
+                Chapa = l.Chapa, Nome = l.Nome, Secao = l.Secao, NormSecao = Texto.Norm(l.Secao),
+                Funcao = l.Funcao, Horario = l.Horario, Turno = l.Turno, Intervalo = l.Intervalo,
+                Supervisao = l.Supervisao, NormSupervisao = Texto.Norm(l.Supervisao),
+                Gerencia = l.Gerencia, NormGerencia = Texto.Norm(l.Gerencia),
+                DiaSemana = l.DiaSemana, Data = l.Data,
+                Batida1 = l.Batida1, Batida2 = l.Batida2, Batida3 = l.Batida3, Batida4 = l.Batida4,
+                HTrab = l.HTrab, ExtraAcima2h = l.ExtraAcima2h, Intrajornada = l.Intrajornada,
+                Interjornada = l.Interjornada, Dias7SemFolga = l.Dias7SemFolga,
+                BatidasIncluidas = l.BatidasIncluidas,
+            });
+        db.AuditoriaAdmin.Add(new AuditoriaAdmin
+        {
+            Utc = DateTime.UtcNow, SamAccountName = usuario, Acao = "importar-divergencia",
+            Detalhe = $"divCompetenciaId={id}; competenciaId={competenciaId}; lancamentos={d.Lancamentos.Count}",
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return id;
+    }
+
+    public async Task<bool> ExcluirDivergenciaCompetenciaAsync(int id, string usuario)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var comp = await db.DivergenciaCompetencias.FindAsync(id);
+        if (comp is null) return false;
+
+        db.DivergenciaLancamentos.RemoveRange(db.DivergenciaLancamentos.Where(l => l.DivergenciaCompetenciaId == id));
+        db.DivergenciaCompetencias.Remove(comp);
+        await db.SaveChangesAsync();
+
+        db.AuditoriaAdmin.Add(new AuditoriaAdmin
+        {
+            Utc = DateTime.UtcNow, SamAccountName = usuario, Acao = "excluir-divergencia",
+            Detalhe = $"divCompetenciaId={id}; nome={comp.Nome}",
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return true;
+    }
 }

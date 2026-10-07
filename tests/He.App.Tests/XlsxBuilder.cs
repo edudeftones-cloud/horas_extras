@@ -65,5 +65,26 @@ public sealed class XlsxBuilder
         return this;
     }
 
+    public XlsxBuilder ComDivergencias(string[] cabecalho, params object?[][] linhas)
+    {
+        var ws = _wb.AddWorksheet("GERAL");
+        for (int c = 0; c < cabecalho.Length; c++) ws.Cell(1, c + 1).Value = cabecalho[c];
+        int r = 2;
+        foreach (var l in linhas)
+        {
+            for (int c = 0; c < l.Length; c++)
+            {
+                var v = l[c];
+                if (v is null) continue;
+                if (v is string s) ws.Cell(r, c + 1).Value = s;
+                else if (v is double d) ws.Cell(r, c + 1).Value = d;
+                else if (v is int i) ws.Cell(r, c + 1).Value = i;
+                else if (v is decimal m) ws.Cell(r, c + 1).Value = (double)m;
+            }
+            r++;
+        }
+        return this;
+    }
+
     public MemoryStream Gerar() { var ms = new MemoryStream(); _wb.SaveAs(ms); ms.Position = 0; return ms; }
 }

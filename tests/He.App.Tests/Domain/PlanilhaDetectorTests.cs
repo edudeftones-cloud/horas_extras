@@ -1,0 +1,49 @@
+using He.App.Domain;
+
+namespace He.App.Tests.Domain;
+
+public class PlanilhaDetectorTests
+{
+    [Fact]
+    public void DetectaExtras()
+    {
+        using var ms = new XlsxBuilder()
+            .ComMapa(("SEC A", "SUP", "GER", "DIR"))
+            .ComExtras(("001", "NOME", "FUN", "SEC A", "SUP", "GER", "DIR", "01/09/2026", "2.30"))
+            .Gerar();
+
+        Assert.Equal(TipoPlanilha.Extras, PlanilhaDetector.Detectar(ms));
+    }
+
+    [Fact]
+    public void DetectaFolha()
+    {
+        string[] cab = { "CHAPA", "NOME", "Desc. Evento", "Ref. Evento", "Valor Evento Total" };
+        using var ms = new XlsxBuilder().ComFolha(cab,
+            new object?[] { "001", "NOME", "HORA EXTRA 60%", 10, 200.0 }
+        ).Gerar();
+
+        Assert.Equal(TipoPlanilha.Folha, PlanilhaDetector.Detectar(ms));
+    }
+
+    [Fact]
+    public void DetectaDivergencias()
+    {
+        string[] cab = { "CHAPA", "NOME", "SECAO", "DATA", "EXTRA EXECUTADAS (ACIMA DE 2HRS)", "INTRAJORNADA", "INTERJORNADA" };
+        using var ms = new XlsxBuilder().ComDivergencias(cab,
+            new object?[] { "001", "NOME", "SEC", "01/09/2026", "03:00", null, null }
+        ).Gerar();
+
+        Assert.Equal(TipoPlanilha.Divergencias, PlanilhaDetector.Detectar(ms));
+    }
+
+    [Fact]
+    public void RetornaDesconhecidoParaArquivoGenerico()
+    {
+        using var ms = new XlsxBuilder().ComFolha(new[] { "COL1", "COL2" },
+            new object?[] { "a", "b" }
+        ).Gerar();
+
+        Assert.Equal(TipoPlanilha.Desconhecido, PlanilhaDetector.Detectar(ms));
+    }
+}

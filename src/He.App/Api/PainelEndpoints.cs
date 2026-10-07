@@ -141,6 +141,48 @@ public static class PainelEndpoints
             return Results.Json(new { erro = "Esta rota foi movida para /api/admin/evolucao" }, statusCode: 404);
         });
 
+        app.MapGet("/api/divergencias", async (int? competenciaId, ICurrentUser cu, HeStore store,
+                IAuthorizationService authz, HttpContext ctx) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+
+                var ativa = competenciaId is null
+                    ? await store.AtivaAsync()
+                    : await store.PorIdAsync(competenciaId.Value);
+                if (ativa is null)
+                    return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
+
+                var divComp = await store.DivergenciaDaCompetenciaAsync(ativa.Id);
+                if (divComp is null)
+                    return Results.Json(new { motivo = "semDivergencias" }, statusCode: 404);
+
+                var ehAuditor = (await authz.AuthorizeAsync(ctx.User, "Auditor")).Succeeded;
+                var vinculo = ehAuditor ? null : await store.PorSidAsync(cu.Sid);
+                if (!ehAuditor && vinculo is null)
+                    return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
+
+                var todas = await store.SecoesDa(ativa.Id).ToListAsync();
+                var dados = todas.Select(SecaoDadosDe).ToList();
+
+                HashSet<string> normVisiveis;
+                string? rotulo = null;
+                if (ehAuditor)
+                {
+                    normVisiveis = dados.Select(s => s.NormDescricao).ToHashSet(StringComparer.Ordinal);
+                }
+                else
+                {
+                    normVisiveis = EscopoService.SecoesDe(dados, vinculo!.NormNome);
+                    rotulo = RotuloDe(dados, vinculo.NormNome);
+                }
+
+                var lancs = await store.DivergenciaLancamentosDe(divComp.Id).ToListAsync();
+                if (!ehAuditor)
+                    lancs = lancs.Where(l => normVisiveis.Contains(l.NormSecao)).ToList();
+
+                return MontarDivergenciaPayload(divComp, lancs, rotulo, ehAuditor, normVisiveis);
+            });
+
         app.MapPost("/api/audit", async (AuditDto d, ICurrentUser cu, HeStore store, IMemoryCache cache,
                 HttpContext ctx, IAntiforgery af) =>
             {
@@ -256,6 +298,63 @@ public static class PainelEndpoints
             },
             collabs,
             rows
+        };
+    }
+
+    private static object MontarDivergenciaPayload(DivergenciaCompetencia comp, List<DivergenciaLancamento> lancs,
+        string? rotulo, bool ehAuditor, HashSet<string> secoes)
+    {
+        var secList = lancs.Select(l => l.Secao).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).Order().ToList();
+        var gerList = lancs.Select(l => l.Gerencia).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).Order().ToList();
+        var supList = lancs.Select(l => l.Supervisao).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).Order().ToList();
+        var funList = lancs.Select(l => l.Funcao).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).Order().ToList();
+
+        var secIdx = secList.Select((s, i) => (s, i)).ToDictionary(x => x.s, x => x.i, StringComparer.Ordinal);
+        var gerIdx = gerList.Select((s, i) => (s, i)).ToDictionary(x => x.s, x => x.i, StringComparer.Ordinal);
+        var supIdx = supList.Select((s, i) => (s, i)).ToDictionary(x => x.s, x => x.i, StringComparer.Ordinal);
+        var funIdx = funList.Select((s, i) => (s, i)).ToDictionary(x => x.s, x => x.i, StringComparer.Ordinal);
+
+        var people = new Dictionary<string, object[]>();
+        foreach (var g in lancs.GroupBy(l => l.Chapa, StringComparer.Ordinal))
+        {
+            var primeiro = g.First();
+            people[g.Key] = new object[]
+            {
+                primeiro.Nome,
+                secIdx.GetValueOrDefault(primeiro.Secao, -1),
+                funIdx.GetValueOrDefault(primeiro.Funcao, -1),
+                supIdx.GetValueOrDefault(primeiro.Supervisao, -1),
+                gerIdx.GetValueOrDefault(primeiro.Gerencia, -1),
+                primeiro.Turno,
+                primeiro.Horario,
+            };
+        }
+
+        var rows = new List<object[]>();
+        foreach (var l in lancs.OrderBy(l => l.Chapa, StringComparer.Ordinal).ThenBy(l => l.Data))
+        {
+            if (l.ExtraAcima2h is { Length: > 0 })
+                rows.Add(new object[] { 0, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.ExtraAcima2h });
+            if (l.Intrajornada is { Length: > 0 })
+                rows.Add(new object[] { 1, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Intrajornada });
+            if (l.Dias7SemFolga is { Length: > 0 })
+                rows.Add(new object[] { 2, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Dias7SemFolga });
+            if (l.Interjornada is { Length: > 0 })
+                rows.Add(new object[] { 3, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.Interjornada });
+            if (l.BatidasIncluidas is > 0)
+                rows.Add(new object[] { 4, l.Chapa, l.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), l.BatidasIncluidas.Value.ToString() });
+        }
+
+        return new
+        {
+            competencia = new { comp.Nome, comp.PeriodoInicio, comp.PeriodoFim },
+            scope = new { rotulo, secoes = secoes.Order().ToList(), ehAuditor },
+            secs = secList,
+            gers = gerList,
+            sups = supList,
+            funs = funList,
+            people,
+            rows,
         };
     }
 }
