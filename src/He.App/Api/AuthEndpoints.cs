@@ -22,14 +22,7 @@ public static class AuthEndpoints
         app.MapPost("/api/login", async (LoginDto d, ILdapLogin ldap, HeStore store, IMemoryCache cache,
                 IConfiguration cfg, HttpContext ctx, IAntiforgery af, ILoggerFactory lf) =>
             {
-                try
-                {
-                    await af.ValidateRequestAsync(ctx);
-                }
-                catch (AntiforgeryValidationException)
-                {
-                    return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-                }
+                if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
 
                 // Lockout normalizado por usuário (SamDe, impede bypass CHS\edu vs edu) + IP.
                 if (string.IsNullOrWhiteSpace(d?.Usuario) || string.IsNullOrEmpty(d.Senha))
@@ -89,14 +82,7 @@ public static class AuthEndpoints
 
         app.MapPost("/api/logout", async (HttpContext ctx, IAntiforgery af) =>
             {
-                try
-                {
-                    await af.ValidateRequestAsync(ctx);
-                }
-                catch (AntiforgeryValidationException)
-                {
-                    return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-                }
+                if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
 
                 await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 return Results.NoContent();

@@ -57,11 +57,7 @@ public static class AdminEndpoints
 
         admin.MapDelete("/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
             var ok = await store.ExcluirCompetenciaAsync(id, cu.Sam);
             return ok ? Results.NoContent() : Results.NotFound();
         });
@@ -147,14 +143,7 @@ public static class AdminEndpoints
         admin.MapPost("/import", async (HttpContext ctx, IAntiforgery af,
                 ImportacaoService imp, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
             try
@@ -229,14 +218,7 @@ public static class AdminEndpoints
         admin.MapPost("/folha/import", async (HttpContext ctx, IAntiforgery af,
                 FolhaImportacaoService imp, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
             try
@@ -289,14 +271,7 @@ public static class AdminEndpoints
         admin.MapDelete("/folha/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af,
                 HeStore store, ICurrentUser cu) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
             var ok = await store.ExcluirFolhaCompetenciaAsync(id, cu.Sam);
             return ok ? Results.NoContent() : Results.NotFound();
         });
@@ -304,11 +279,7 @@ public static class AdminEndpoints
         admin.MapPost("/divergencias/import", async (HttpContext ctx, IAntiforgery af,
                 DivergenciaImportacaoService imp, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
             try { form = await ctx.Request.ReadFormAsync(); }
@@ -356,11 +327,7 @@ public static class AdminEndpoints
         admin.MapDelete("/divergencias/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af,
                 HeStore store, ICurrentUser cu) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
             var ok = await store.ExcluirDivergenciaCompetenciaAsync(id, cu.Sam);
             return ok ? Results.NoContent() : Results.NotFound();
         });
@@ -369,11 +336,7 @@ public static class AdminEndpoints
                 ImportacaoService impExtras, FolhaImportacaoService impFolha,
                 DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
             try { form = await ctx.Request.ReadFormAsync(); }
@@ -490,14 +453,7 @@ public static class AdminEndpoints
 
         admin.MapPost("/vinculos", async (VincularDto d, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             if (d is null
                 || string.IsNullOrWhiteSpace(d.Sid) || string.IsNullOrWhiteSpace(d.Sam)
@@ -531,14 +487,7 @@ public static class AdminEndpoints
 
         admin.MapDelete("/vinculos/{sid}", async (string sid, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             await store.DesvincularAsync(sid, cu.Sam);
             return Results.NoContent();
@@ -713,5 +662,12 @@ public static class AdminEndpoints
         j.Contagem++;
         cache.Set(chave, j, janela + TimeSpan.FromMinutes(5));
         return false;
+    }
+
+    internal static async Task<IResult?> ValidarAntiforgery(IAntiforgery af, HttpContext ctx)
+    {
+        try { await af.ValidateRequestAsync(ctx); return null; }
+        catch (AntiforgeryValidationException)
+        { return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400); }
     }
 }

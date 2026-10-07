@@ -186,14 +186,7 @@ public static class PainelEndpoints
         app.MapPost("/api/audit", async (AuditDto d, ICurrentUser cu, HeStore store, IMemoryCache cache,
                 HttpContext ctx, IAntiforgery af) =>
             {
-                try
-                {
-                    await af.ValidateRequestAsync(ctx);
-                }
-                catch (AntiforgeryValidationException)
-                {
-                    return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-                }
+                if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
 
                 if (d is null || string.IsNullOrWhiteSpace(d.Tipo) || !TiposValidos.Contains(d.Tipo))
                     return Results.Json(new { erro = "Tipo inválido." }, statusCode: 400);
