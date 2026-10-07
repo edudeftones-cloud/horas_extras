@@ -450,7 +450,6 @@ public class AdminApiTests
         using var c = new Cliente(host.Factory);
         await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
 
-        // Arquivo que não começa com ZIP magic bytes (50 4B 03 04)
         var fakeXlsx = System.Text.Encoding.UTF8.GetBytes("isto não é um xlsx válido");
         var r = await c.ImportarAsync("/api/admin/import", "Test", "2026-01-01", "2026-01-31", fakeXlsx);
         Assert.Equal(400, (int)r.StatusCode);
@@ -623,14 +622,16 @@ public class AdminApiTests
             return r;
         }
 
-        public async Task<HttpResponseMessage> ImportarAsync(string url, string nome, string inicio, string fim, byte[] arquivo)
+        public async Task<HttpResponseMessage> ImportarAsync(string url, string nome, string inicio, string fim, byte[] arquivo, string contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         {
             await GarantirXsrfAsync();
             using var form = new MultipartFormDataContent();
             form.Add(new StringContent(nome), "nome");
             form.Add(new StringContent(inicio), "inicio");
             form.Add(new StringContent(fim), "fim");
-            form.Add(new ByteArrayContent(arquivo), "arquivo", "he.xlsx");
+            var fileContent = new ByteArrayContent(arquivo);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+            form.Add(fileContent, "arquivo", "he.xlsx");
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
             Anexar(req);
             req.Headers.Add("X-XSRF-TOKEN", _xsrf!);

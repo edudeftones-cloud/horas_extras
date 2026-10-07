@@ -639,12 +639,20 @@ public static class AdminEndpoints
 
     private static async Task<string?> ValidarMagicBytesAsync(IFormFile arquivo)
     {
-        using var peek = arquivo.OpenReadStream();
-        var buf = new byte[4];
-        var lidos = await peek.ReadAsync(buf.AsMemory(0, 4));
-        if (lidos < 4 || !buf.AsSpan().SequenceEqual(ZipMagic))
-            return "Arquivo não é um .xlsx válido (cabeçalho incorreto).";
-        return null;
+        var peek = arquivo.OpenReadStream();
+        try
+        {
+            var buf = new byte[4];
+            var lidos = await peek.ReadAsync(buf.AsMemory(0, 4));
+            if (lidos < 4 || !buf.AsSpan().SequenceEqual(ZipMagic))
+                return "Arquivo não é um .xlsx válido (cabeçalho incorreto).";
+            return null;
+        }
+        finally
+        {
+            if (peek.CanSeek) peek.Position = 0;
+            else peek.Dispose();
+        }
     }
 
     private static bool UploadEstourou(IMemoryCache cache, string sam)
