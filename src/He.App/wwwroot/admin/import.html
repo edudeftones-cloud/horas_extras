@@ -20,7 +20,7 @@
       <div class="hd-titles">
         <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
         <h1>Importar competência</h1>
-        <div class="hd-period">Anexe a planilha .xlsx, informe o mês de competência e o período de apuração.</div>
+        <div class="hd-period">Suba a planilha unificada (.xlsx) com os dados de extras, folha e divergências.</div>
       </div>
     </div>
     <div class="hd-user"><div id="me"></div></div>
@@ -41,29 +41,30 @@
     <div class="frm-grid">
       <div class="field">
         <label for="mes">Mês de competência</label>
-        <input id="mes" name="mes" type="month" required>
-        <div class="hint2">Define o nome da competência (ex.: Setembro/2026).</div>
+        <input id="mes" name="mes" type="month">
+        <div class="hint2">Define o nome e sugere o período. Obrigatório se a planilha tiver dados de extras.</div>
       </div>
       <div class="field">
         <label for="nome">Nome da competência</label>
-        <input id="nome" name="nome" type="text" required placeholder="Ex.: Setembro/2026" spellcheck="false">
+        <input id="nome" name="nome" type="text" placeholder="Ex.: Setembro/2026" spellcheck="false">
         <div class="hint2">Gerado pelo mês; pode ser ajustado.</div>
       </div>
       <div class="field">
         <label for="inicio">Início do período</label>
-        <input id="inicio" name="inicio" type="date" required>
+        <input id="inicio" name="inicio" type="date">
       </div>
       <div class="field">
         <label for="fim">Fim do período</label>
-        <input id="fim" name="fim" type="date" required>
+        <input id="fim" name="fim" type="date">
       </div>
       <div class="field full">
         <label for="arquivo">Planilha (.xlsx)</label>
         <input id="arquivo" name="arquivo" type="file" accept=".xlsx" required>
+        <div class="hint2"><a class="link" href="/api/admin/template" download>Baixar template</a> — planilha com as 4 abas (Gestores, Extras, Folha, Divergências).</div>
       </div>
     </div>
     <div class="frm-actions">
-      <span class="hint-form">O período deve cobrir as datas da planilha. A competência importada passa a ser a ativa do painel.</span>
+      <span class="hint-form">A planilha pode conter qualquer combinação de abas. Preencha mês/período apenas se houver dados de extras.</span>
       <button id="btn" class="btn primary" type="submit">Importar</button>
     </div>
   </form>
@@ -89,28 +90,8 @@
   </div>
 
   <div class="card" style="margin-top:var(--sp-5)">
-    <h3>Folha de horas extras (Evolução Mensal)</h3>
-    <div class="hint">Importe o extrato de folha (REL HORAS EXTRAS - GESTOR MM-YYYY.xlsx), uma competência por arquivo. A competência é lida do próprio arquivo; informe abaixo só para sobrescrever. Reimportar substitui os dados da competência.</div>
-    <form id="frmFolha" class="form" novalidate>
-      <div class="frm-grid">
-        <div class="field">
-          <label for="folhaComp">Competência (opcional)</label>
-          <input id="folhaComp" name="competencia" type="text" placeholder="MM/AAAA" spellcheck="false" inputmode="numeric">
-          <div class="hint2">Deixe em branco para usar MESCOMP/ANOCOMP do arquivo.</div>
-        </div>
-        <div class="field full">
-          <label for="folhaArquivo">Planilha da folha (.xlsx)</label>
-          <input id="folhaArquivo" name="arquivo" type="file" accept=".xlsx" required>
-        </div>
-      </div>
-      <div class="frm-actions">
-        <span class="hint-form">A folha alimenta a aba "Evolução Mensal" do painel.</span>
-        <button id="btnFolha" class="btn primary" type="submit">Importar folha</button>
-      </div>
-    </form>
-    <div id="folhaRes" class="result" hidden></div>
-
-    <div class="scrollx" style="margin-top:var(--sp-4)">
+    <h3>Folhas importadas (Evolução Mensal)</h3>
+    <div class="scrollx">
       <table class="adm-table">
         <caption class="sr-only">Competências da folha</caption>
         <thead><tr>
@@ -125,23 +106,8 @@
   </div>
 
   <div class="card" style="margin-top:var(--sp-5)">
-    <h3>Divergências de Jornadas</h3>
-    <div class="hint">Importe o RELATÓRIO DIVERGÊNCIAS DE JORNADAS.xlsx. A divergência é vinculada à competência ativa. Reimportar substitui os dados.</div>
-    <form id="frmDiv" class="form" novalidate>
-      <div class="frm-grid">
-        <div class="field full">
-          <label for="divArquivo">Planilha de divergências (.xlsx)</label>
-          <input id="divArquivo" name="arquivo" type="file" accept=".xlsx" required>
-        </div>
-      </div>
-      <div class="frm-actions">
-        <span class="hint-form">A divergência alimenta a aba "Divergências" do painel.</span>
-        <button id="btnDiv" class="btn primary" type="submit">Importar divergências</button>
-      </div>
-    </form>
-    <div id="divRes" class="result" hidden></div>
-
-    <div class="scrollx" style="margin-top:var(--sp-4)">
+    <h3>Divergências importadas</h3>
+    <div class="scrollx">
       <table class="adm-table">
         <caption class="sr-only">Competências de divergências</caption>
         <thead><tr>
