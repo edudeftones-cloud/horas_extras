@@ -200,4 +200,74 @@
     }
   });
 
-  iniciar('import').then(carregarCompetencias).then(carregarFolha).catch(() => {});
+  /* ---------- Divergências ---------- */
+  const frmDiv = $('frmDiv'), btnDiv = $('btnDiv'), divRes = $('divRes');
+
+  function renderDivRes(r) {
+    divRes.innerHTML =
+      '<div class="sgrid">' +
+        '<div class="stat good"><div class="lbl">Competência</div><div class="val">' + esc(r.competencia) + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Colaboradores</div><div class="val">' + (r.colaboradores || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat' + ((r.avisos || []).length ? ' warn' : '') + '"><div class="lbl">Avisos</div><div class="val">' + (r.avisos || []).length.toLocaleString('pt-BR') + '</div></div>' +
+      '</div>' +
+      '<div class="bgrid">' +
+        '<div class="blist"><h4>Resultado</h4><div class="off">Divergências importadas. Veja a aba <a class="link" href="../painel.html?aba=p5">Divergências</a>.</div></div>' +
+        '<div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div>' +
+      '</div>';
+    divRes.hidden = false;
+    divRes.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function carregarDiv() {
+    try {
+      const lista = await api('/api/admin/divergencias/competencias');
+      $('divVazio').hidden = lista.length > 0;
+      $('divVazio').innerHTML = lista.length ? '' : '<b>Nenhuma divergência importada.</b>';
+      $('divTbAdmin').innerHTML = lista.map(c =>
+        '<tr>' +
+          '<td><span class="pessoa">' + esc(c.nome) + '</span><br><span class="cell-sub mono">' + fmtData(c.periodoInicio) + ' a ' + fmtData(c.periodoFim) + '</span></td>' +
+          '<td class="mono">' + fmtDataHora(c.importadaEm) + '</td>' +
+          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir-div="' + c.id + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
+        '</tr>').join('');
+    } catch (e) { /* silencioso */ }
+  }
+
+  $('divTbAdmin').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-excluir-div]');
+    if (!b) return;
+    if (!confirm('Excluir as divergências "' + b.dataset.nome + '"?')) return;
+    b.disabled = true;
+    try {
+      await api('/api/admin/divergencias/competencias/' + encodeURIComponent(b.dataset.excluirDiv), { method: 'DELETE' });
+      toast('Divergências excluídas.', 'ok');
+      await carregarDiv();
+    } catch (err) {
+      aviso(erro, msgDe(err) || 'Não foi possível excluir.', 'err');
+      b.disabled = false;
+    }
+  });
+
+  frmDiv.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    aviso(erro, '', '');
+    const arq = $('divArquivo').files[0];
+    if (!arq) { aviso(erro, 'Anexe o arquivo .xlsx de divergências.', 'err'); return; }
+    if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
+
+    btnDiv.disabled = true; btnDiv.textContent = 'Importando…';
+    const fd = new FormData();
+    fd.append('arquivo', arq);
+    try {
+      const r = await api('/api/admin/divergencias/import', { method: 'POST', body: fd });
+      renderDivRes(r);
+      toast('Divergências importadas com sucesso.', 'ok');
+      await carregarDiv();
+    } catch (e) {
+      aviso(erro, msgDe(e) || 'Falha na importação de divergências.', 'err');
+    } finally {
+      btnDiv.disabled = false; btnDiv.textContent = 'Importar divergências';
+    }
+  });
+
+  iniciar('import').then(carregarCompetencias).then(carregarFolha).then(carregarDiv).catch(() => {});

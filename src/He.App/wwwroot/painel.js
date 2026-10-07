@@ -54,6 +54,8 @@ function pintarIdentidade(me) {
   if (me.papel === 'auditor' || me.papel === 'gestor') {
     const tp4 = $('tab-p4');
     if (tp4) tp4.hidden = false;
+    const tp5 = $('tab-p5');
+    if (tp5) tp5.hidden = false;
   }
   h += '<button type="button" id="sair">Sair</button>';
   $('me').innerHTML = h;
@@ -492,6 +494,7 @@ function go(id) {
   });
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === id));
   if (id === 'p4' && window.EVO) window.EVO.abrir();
+  if (id === 'p5' && window.DIV) window.DIV.abrir();
   rolarTopo();
   syncUrl();
 }
@@ -539,7 +542,7 @@ function lerUrl() {
   const p = parseInt(u.get('pg') || '1', 10);
   pg = (Number.isFinite(p) && p > 0) ? p - 1 : 0;
   const a = u.get('aba');
-  if (a === 'p2' || a === 'p3' || a === 'p4') aba = a;
+  if (a === 'p2' || a === 'p3' || a === 'p4' || a === 'p5') aba = a;
   if (aba !== 'p1') go(aba);
 }
 

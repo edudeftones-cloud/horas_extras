@@ -261,3 +261,33 @@ footer{max-width:var(--maxw);margin:0 auto;padding:0 var(--sp-8) var(--sp-8);fon
 .evo-chart.evo-tall{height:420px}
 @media(max-width:980px){.evo-filters{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.evo-filters{grid-template-columns:1fr}}
+
+/* ---------- Segmented button (Turno filter) ---------- */
+.seg-bar{display:flex;align-items:center;gap:var(--sp-3)}
+.seg-label{font-size:var(--fs-label);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.seg button{font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--teal);background:var(--surface);border:none;padding:8px 16px;cursor:pointer;min-height:36px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button:hover{background:var(--bar-soft)}
+.seg button[aria-pressed="true"]{background:var(--teal);color:#fff}
+
+/* ---------- KPIs 5-col grid ---------- */
+.kpis-5{grid-template-columns:repeat(5,1fr)}
+@media(max-width:980px){.kpis-5{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:560px){.kpis-5{grid-template-columns:1fr}}
+.kpi[data-k]{cursor:pointer}
+.kpi[data-k]::before{background:var(--k,var(--teal))}
+.kpi[data-k]:hover{box-shadow:var(--e2)}
+.kpi[data-k][aria-pressed="true"]{outline:2px solid var(--k,var(--teal));outline-offset:-2px}
+.kpi .tip{font-size:.62rem;color:var(--ink-3);margin-top:2px;font-style:italic}
+
+/* ---------- Matrix table (Gerência × Divergência) ---------- */
+.matrix{border-collapse:collapse;width:100%}
+.matrix th,.matrix td{padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);border:1px solid var(--line-2);text-align:right;white-space:nowrap}
+.matrix th{text-align:left;font-weight:700;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);cursor:pointer}
+.matrix th:first-child{text-align:left;min-width:160px}
+.matrix td:first-child{text-align:left;font-weight:500}
+.matrix td.heat{background:color-mix(in oklch,var(--teal) calc(var(--h,0)*100%),var(--surface));color:var(--ink)}
+.matrix tr:hover td{background:var(--surface-2)}
+.matrix tr.matrix-click{cursor:pointer}
+.matrix tfoot td{font-weight:700;border-top:2px solid var(--line)}
