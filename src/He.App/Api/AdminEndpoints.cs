@@ -55,6 +55,109 @@ public static class AdminEndpoints
 
         var admin = app.MapGroup("/api/admin").RequireAuthorization("Auditor");
 
+        admin.MapGet("/template", () =>
+        {
+            using var wb = new XLWorkbook();
+
+            // Aba 1: GESTORES POR SEÇÃO
+            var wsMapa = wb.AddWorksheet("GESTORES POR SEÇÃO");
+            string[] hMapa = { "Seção", "Supervisor", "Gerência", "Diretoria" };
+            for (var c = 0; c < hMapa.Length; c++)
+            {
+                var cell = wsMapa.Cell(1, c + 1);
+                cell.Value = hMapa[c];
+                cell.Style.Font.Bold = true;
+            }
+            wsMapa.Cell(2, 1).Value = "SEALM - SERV. ALMOXARIFADO";
+            wsMapa.Cell(2, 2).Value = "NOME DO SUPERVISOR";
+            wsMapa.Cell(2, 3).Value = "NOME DO GERENTE";
+            wsMapa.Cell(2, 4).Value = "NOME DO DIRETOR";
+            wsMapa.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Aba 2: EXTRAS
+            var wsExtras = wb.AddWorksheet("EXTRAS");
+            string[] hExtras = { "Chapa", "Nome", "Função", "Seção", "Supervisor", "Gerência", "Diretoria", "Data", "Duração" };
+            for (var c = 0; c < hExtras.Length; c++)
+            {
+                var cell = wsExtras.Cell(1, c + 1);
+                cell.Value = hExtras[c];
+                cell.Style.Font.Bold = true;
+            }
+            wsExtras.Cell(2, 1).Value = "000001";
+            wsExtras.Cell(2, 2).Value = "NOME DO COLABORADOR";
+            wsExtras.Cell(2, 3).Value = "CARGO";
+            wsExtras.Cell(2, 4).Value = "SEALM - SERV. ALMOXARIFADO";
+            wsExtras.Cell(2, 5).Value = "NOME DO SUPERVISOR";
+            wsExtras.Cell(2, 6).Value = "NOME DO GERENTE";
+            wsExtras.Cell(2, 7).Value = "NOME DO DIRETOR";
+            wsExtras.Cell(2, 8).Value = "20/09/2026";
+            wsExtras.Cell(2, 9).Value = "1:30";
+            wsExtras.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Aba 3: FOLHA
+            var wsFolha = wb.AddWorksheet("FOLHA");
+            string[] hFolha = { "Chapa", "Nome", "Função", "Seção", "Desc. Evento", "Ref. Evento (Horas)", "Valor Evento Total", "MESCOMP", "ANOCOMP" };
+            for (var c = 0; c < hFolha.Length; c++)
+            {
+                var cell = wsFolha.Cell(1, c + 1);
+                cell.Value = hFolha[c];
+                cell.Style.Font.Bold = true;
+            }
+            var agora = DateTime.Now;
+            wsFolha.Cell(2, 1).Value = "000001";
+            wsFolha.Cell(2, 2).Value = "NOME DO COLABORADOR";
+            wsFolha.Cell(2, 3).Value = "CARGO";
+            wsFolha.Cell(2, 4).Value = "SEÇÃO";
+            wsFolha.Cell(2, 5).Value = "HORA EXTRA 60%";
+            wsFolha.Cell(2, 6).Value = 10.0;
+            wsFolha.Cell(2, 7).Value = 500.00;
+            wsFolha.Cell(2, 8).Value = agora.Month;
+            wsFolha.Cell(2, 9).Value = agora.Year;
+            wsFolha.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Aba 4: DIVERGÊNCIAS
+            var wsDiv = wb.AddWorksheet("DIVERGÊNCIAS");
+            string[] hDiv = { "Chapa", "Nome", "Seção", "Função", "Horário", "Período",
+                "Data", "Dia_Semana", "Batida1", "Batida2", "Batida3", "Batida4",
+                "HTrab", "Extra Executadas Acima 2h", "Intrajornada", "Interjornada",
+                "7 Dias Sem Folga", "Batidas Incluídas" };
+            for (var c = 0; c < hDiv.Length; c++)
+            {
+                var cell = wsDiv.Cell(1, c + 1);
+                cell.Value = hDiv[c];
+                cell.Style.Font.Bold = true;
+            }
+            wsDiv.Cell(2, 1).Value = "000001";
+            wsDiv.Cell(2, 2).Value = "NOME DO COLABORADOR";
+            wsDiv.Cell(2, 3).Value = "SEÇÃO";
+            wsDiv.Cell(2, 4).Value = "CARGO";
+            wsDiv.Cell(2, 5).Value = "08:00 - 17:00";
+            wsDiv.Cell(2, 6).Value = "20/08/2026 à 19/09/2026";
+            wsDiv.Cell(2, 7).Value = "20/08/2026";
+            wsDiv.Cell(2, 8).Value = "Quinta";
+            wsDiv.Cell(2, 9).Value = "08:00";
+            wsDiv.Cell(2, 10).Value = "12:00";
+            wsDiv.Cell(2, 11).Value = "13:00";
+            wsDiv.Cell(2, 12).Value = "19:30";
+            wsDiv.Cell(2, 13).Value = "10:30";
+            wsDiv.Cell(2, 14).Value = "02:30";
+            wsDiv.Cell(2, 15).Value = "";
+            wsDiv.Cell(2, 16).Value = "";
+            wsDiv.Cell(2, 17).Value = "";
+            wsDiv.Cell(2, 18).Value = 4;
+            wsDiv.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Auto-width em todas as abas
+            foreach (var ws in wb.Worksheets)
+                ws.Columns().AdjustToContents();
+
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            return Results.File(ms.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "template-horas-extras.xlsx");
+        });
+
         admin.MapDelete("/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
             if (await ValidarAntiforgery(af, ctx) is { } err) return err;

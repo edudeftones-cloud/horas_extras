@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading.Tasks;
+using ClosedXML.Excel;
 using He.App.Data;
 using He.App.Domain;
 using He.App.Identity;
@@ -476,6 +477,56 @@ public class AdminApiTests
         Assert.Equal(400, (int)r.StatusCode);
         var body = await r.Content.ReadAsStringAsync();
         Assert.Contains("50 MB", body);
+    }
+
+    [Fact]
+    public async Task Template_download_retorna_xlsx_com_4_abas()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        using var r = await c.GetAsync("/api/admin/template");
+        Assert.Equal(200, (int)r.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            r.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("template-horas-extras.xlsx",
+            r.Content.Headers.ContentDisposition?.FileName);
+
+        var bytes = await r.Content.ReadAsByteArrayAsync();
+        using var ms = new MemoryStream(bytes);
+        using var wb = new XLWorkbook(ms);
+
+        Assert.True(wb.TryGetWorksheet("GESTORES POR SEÇÃO", out var wsMapa));
+        Assert.True(wb.TryGetWorksheet("EXTRAS", out var wsExtras));
+        Assert.True(wb.TryGetWorksheet("FOLHA", out var wsFolha));
+        Assert.True(wb.TryGetWorksheet("DIVERGÊNCIAS", out var wsDiv));
+
+        // Each tab has header row + 1 example row
+        Assert.Contains("Seção", wsMapa.Cell(1, 1).GetFormattedString());
+        Assert.Contains("Chapa", wsExtras.Cell(1, 1).GetFormattedString());
+        Assert.Contains("Chapa", wsFolha.Cell(1, 1).GetFormattedString());
+        Assert.Contains("Chapa", wsDiv.Cell(1, 1).GetFormattedString());
+
+        // Example row exists (row 2 is not empty)
+        Assert.False(wsExtras.Row(2).IsEmpty());
+        Assert.False(wsFolha.Row(2).IsEmpty());
+        Assert.False(wsDiv.Row(2).IsEmpty());
+
+        // FOLHA tab has MESCOMP/ANOCOMP pre-filled with current month/year
+        var now = DateTime.Now;
+        var mesCompCol = -1;
+        var anoCompCol = -1;
+        foreach (var cell in wsFolha.Row(1).CellsUsed())
+        {
+            var n = Texto.Norm(cell.GetFormattedString());
+            if (n == "MESCOMP") mesCompCol = cell.Address.ColumnNumber;
+            if (n == "ANOCOMP") anoCompCol = cell.Address.ColumnNumber;
+        }
+        Assert.True(mesCompCol > 0, "MESCOMP header not found");
+        Assert.True(anoCompCol > 0, "ANOCOMP header not found");
+        Assert.Equal(now.Month, (int)wsFolha.Cell(2, mesCompCol).GetDouble());
+        Assert.Equal(now.Year, (int)wsFolha.Cell(2, anoCompCol).GetDouble());
     }
 
     // ----- helpers ---------------------------------------------------------
