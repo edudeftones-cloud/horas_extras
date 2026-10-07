@@ -1,5 +1,6 @@
 using He.App.Data;
 using He.App.Domain;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Services;
 
@@ -18,7 +19,7 @@ public sealed class FolhaImportacaoResultadoDto
 }
 
 /// Importa o extrato de folha (por competência) e grava via HeStore (transação única).
-public sealed class FolhaImportacaoService(HeStore store)
+public sealed class FolhaImportacaoService(HeStore store, ILogger<FolhaImportacaoService> logger)
 {
     public async Task<FolhaImportacaoResultadoDto> ImportarAsync(Stream arquivo, string? competencia, string usuario)
     {
@@ -29,8 +30,9 @@ public sealed class FolhaImportacaoService(HeStore store)
         {
             importado = FolhaImportador.Importar(arquivo, competencia);
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(ex, "Folha: falha ao parsear planilha: {Competencia}", competencia ?? "(auto)");
             res.Erro = "Arquivo inválido ou corrompido.";
             return res;
         }
@@ -47,8 +49,9 @@ public sealed class FolhaImportacaoService(HeStore store)
         {
             res.FolhaCompetenciaId = await store.SubstituirFolhaAsync(importado.Dados, usuario);
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(ex, "Folha: falha ao gravar competência: {Competencia}", competencia ?? "(auto)");
             res.Erro = "Não foi possível gravar a competência da folha (dados inconsistentes).";
             return res;
         }

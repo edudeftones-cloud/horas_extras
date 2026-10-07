@@ -1,5 +1,6 @@
 using He.App.Data;
 using He.App.Domain;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Services;
 
@@ -15,7 +16,7 @@ public sealed class DivergenciaImportacaoResultadoDto
     public string? Erro { get; set; }
 }
 
-public sealed class DivergenciaImportacaoService(HeStore store)
+public sealed class DivergenciaImportacaoService(HeStore store, ILogger<DivergenciaImportacaoService> logger)
 {
     public async Task<DivergenciaImportacaoResultadoDto> ImportarAsync(Stream arquivo, int competenciaId, string usuario)
     {
@@ -24,10 +25,11 @@ public sealed class DivergenciaImportacaoService(HeStore store)
         DivergenciaImportResult importado;
         try
         {
-            importado = DivergenciaImportador.Importar(arquivo);
+            importado = DivergenciaImportador.Importar(arquivo, logger);
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(ex, "Divergência: falha ao parsear planilha para competência {CompetenciaId}", competenciaId);
             res.Erro = "Arquivo inválido ou corrompido.";
             return res;
         }
@@ -44,8 +46,9 @@ public sealed class DivergenciaImportacaoService(HeStore store)
         {
             res.DivergenciaCompetenciaId = await store.SubstituirDivergenciaAsync(importado.Dados, competenciaId, usuario);
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(ex, "Divergência: falha ao gravar competência {CompetenciaId}", competenciaId);
             res.Erro = "Não foi possível gravar a competência de divergências.";
             return res;
         }

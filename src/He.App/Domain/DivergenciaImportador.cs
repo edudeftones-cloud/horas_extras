@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Domain;
 
@@ -29,12 +30,12 @@ public static class DivergenciaImportador
         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
     };
 
-    public static DivergenciaImportResult Importar(Stream xlsx)
+    public static DivergenciaImportResult Importar(Stream xlsx, ILogger? logger = null)
     {
         var res = new DivergenciaImportResult();
         using var wb = new XLWorkbook(xlsx);
 
-        var (ws, mapa) = LocalizarAba(wb);
+        var (ws, mapa) = LocalizarAba(wb, logger);
         if (ws == null || mapa == null)
         {
             res.Erros.Add("Aba com cabeçalhos de divergência não encontrada (GERAL com CHAPA + EXTRA EXECUTADAS + INTRAJORNADA).");
@@ -47,46 +48,46 @@ public static class DivergenciaImportador
         {
             if (mapa.Periodo > 0 && periodoRaw == null)
             {
-                var p = TextoDe(linha.Cell(mapa.Periodo));
+                var p = TextoDe(linha.Cell(mapa.Periodo), logger);
                 if (p.Length > 0) periodoRaw = p;
             }
 
-            var chapa = TextoDe(linha.Cell(mapa.Chapa));
-            var nome = TextoDe(linha.Cell(mapa.Nome));
-            var secao = mapa.Secao > 0 ? TextoDe(linha.Cell(mapa.Secao)) : "";
+            var chapa = TextoDe(linha.Cell(mapa.Chapa), logger);
+            var nome = TextoDe(linha.Cell(mapa.Nome), logger);
+            var secao = mapa.Secao > 0 ? TextoDe(linha.Cell(mapa.Secao), logger) : "";
             if (chapa == "" && nome == "" && secao == "") continue;
             if (Texto.Norm(chapa) == "TOTAL" || Texto.Norm(nome) == "TOTAL") continue;
 
-            if (!LerData(linha.Cell(mapa.Data), out var data))
+            if (!LerData(linha.Cell(mapa.Data), logger, out var data))
             {
                 res.Erros.Add($"Linha {linha.RowNumber()}: data inválida.");
                 continue;
             }
 
-            var extra2h = mapa.Extra2h > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Extra2h))) : null;
-            var intra = mapa.Intra > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Intra))) : null;
-            var inter = mapa.Inter > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Inter))) : null;
-            var dias7 = mapa.Dias7 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Dias7))) : null;
-            int? batidas = mapa.Batidas > 0 ? IntOuNull(linha.Cell(mapa.Batidas)) : null;
+            var extra2h = mapa.Extra2h > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Extra2h), logger)) : null;
+            var intra = mapa.Intra > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Intra), logger)) : null;
+            var inter = mapa.Inter > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Inter), logger)) : null;
+            var dias7 = mapa.Dias7 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Dias7), logger)) : null;
+            int? batidas = mapa.Batidas > 0 ? IntOuNull(linha.Cell(mapa.Batidas), logger) : null;
 
             res.Dados.Lancamentos.Add(new DivergenciaLancamentoDados
             {
                 Chapa = chapa,
                 Nome = nome,
                 Secao = secao,
-                Funcao = mapa.Funcao > 0 ? TextoDe(linha.Cell(mapa.Funcao)) : "",
-                Horario = mapa.Horario > 0 ? TextoDe(linha.Cell(mapa.Horario)) : "",
-                Turno = mapa.Turno > 0 ? TextoDe(linha.Cell(mapa.Turno)) : "",
-                Intervalo = mapa.Intervalo > 0 ? TextoDe(linha.Cell(mapa.Intervalo)) : "",
-                Supervisao = mapa.Supervisao > 0 ? TextoDe(linha.Cell(mapa.Supervisao)) : "",
-                Gerencia = mapa.Gerencia > 0 ? TextoDe(linha.Cell(mapa.Gerencia)) : "",
-                DiaSemana = mapa.DiaSemana > 0 ? TextoDe(linha.Cell(mapa.DiaSemana)) : "",
+                Funcao = mapa.Funcao > 0 ? TextoDe(linha.Cell(mapa.Funcao), logger) : "",
+                Horario = mapa.Horario > 0 ? TextoDe(linha.Cell(mapa.Horario), logger) : "",
+                Turno = mapa.Turno > 0 ? TextoDe(linha.Cell(mapa.Turno), logger) : "",
+                Intervalo = mapa.Intervalo > 0 ? TextoDe(linha.Cell(mapa.Intervalo), logger) : "",
+                Supervisao = mapa.Supervisao > 0 ? TextoDe(linha.Cell(mapa.Supervisao), logger) : "",
+                Gerencia = mapa.Gerencia > 0 ? TextoDe(linha.Cell(mapa.Gerencia), logger) : "",
+                DiaSemana = mapa.DiaSemana > 0 ? TextoDe(linha.Cell(mapa.DiaSemana), logger) : "",
                 Data = data,
-                Batida1 = mapa.Batida1 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida1))) : null,
-                Batida2 = mapa.Batida2 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida2))) : null,
-                Batida3 = mapa.Batida3 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida3))) : null,
-                Batida4 = mapa.Batida4 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida4))) : null,
-                HTrab = mapa.HTrab > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.HTrab))) : null,
+                Batida1 = mapa.Batida1 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida1), logger)) : null,
+                Batida2 = mapa.Batida2 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida2), logger)) : null,
+                Batida3 = mapa.Batida3 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida3), logger)) : null,
+                Batida4 = mapa.Batida4 > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.Batida4), logger)) : null,
+                HTrab = mapa.HTrab > 0 ? NullSeVazio(TextoDe(linha.Cell(mapa.HTrab), logger)) : null,
                 ExtraAcima2h = extra2h,
                 Intrajornada = intra,
                 Interjornada = inter,
@@ -111,31 +112,31 @@ public static class DivergenciaImportador
         return res;
     }
 
-    private static (IXLWorksheet? ws, MapaColunas? mapa) LocalizarAba(XLWorkbook wb)
+    private static (IXLWorksheet? ws, MapaColunas? mapa) LocalizarAba(XLWorkbook wb, ILogger? logger = null)
     {
         foreach (var ws in wb.Worksheets)
         {
             var n = Texto.Norm(ws.Name);
             if (n != "GERAL" && !n.Contains("GERAL")) continue;
-            var mapa = MapearCabecalho(ws);
+            var mapa = MapearCabecalho(ws, logger);
             if (mapa != null) return (ws, mapa);
         }
         foreach (var ws in wb.Worksheets)
         {
-            var mapa = MapearCabecalho(ws);
+            var mapa = MapearCabecalho(ws, logger);
             if (mapa != null) return (ws, mapa);
         }
         return (null, null);
     }
 
-    private static MapaColunas? MapearCabecalho(IXLWorksheet ws)
+    private static MapaColunas? MapearCabecalho(IXLWorksheet ws, ILogger? logger = null)
     {
         foreach (var r in ws.RowsUsed().Take(5))
         {
             var m = new MapaColunas { LinhaCabecalho = r.RowNumber() };
             foreach (var c in r.CellsUsed())
             {
-                var n = Texto.Norm(TextoDe(c));
+                var n = Texto.Norm(TextoDe(c, logger));
                 if (n == "") continue;
                 if (m.Chapa < 0 && n == "CHAPA") m.Chapa = c.Address.ColumnNumber;
                 else if (m.Nome < 0 && n == "NOME") m.Nome = c.Address.ColumnNumber;
@@ -183,7 +184,7 @@ public static class DivergenciaImportador
         catch { return false; }
     }
 
-    private static bool LerData(IXLCell c, out DateOnly data)
+    private static bool LerData(IXLCell c, ILogger? logger, out DateOnly data)
     {
         data = default;
         if (c.IsEmpty()) return false;
@@ -207,10 +208,14 @@ public static class DivergenciaImportador
                 default: return false;
             }
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Data não-legível em {Row}", c.Address.RowNumber);
+            return false;
+        }
     }
 
-    private static int? IntOuNull(IXLCell c)
+    private static int? IntOuNull(IXLCell c, ILogger? logger = null)
     {
         if (c.IsEmpty()) return null;
         try
@@ -219,12 +224,16 @@ public static class DivergenciaImportador
             if (c.DataType == XLDataType.Text && int.TryParse(c.GetString().Trim(), out var i)) return i == 0 ? null : i;
             return null;
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Inteiro não-legível em {Row}", c.Address.RowNumber);
+            return null;
+        }
     }
 
     private static string? NullSeVazio(string s) => s.Length == 0 ? null : s;
 
-    private static string TextoDe(IXLCell c)
+    private static string TextoDe(IXLCell c, ILogger? logger = null)
     {
         if (c.IsEmpty()) return "";
         try
@@ -238,6 +247,10 @@ public static class DivergenciaImportador
                 _ => c.GetString().Trim(),
             };
         }
-        catch { return ""; }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Célula não-legível em {Row}x{Col}", c.Address.RowNumber, c.Address.ColumnNumber);
+            return "";
+        }
     }
 }

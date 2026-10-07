@@ -1,5 +1,6 @@
 using System.Globalization;
 using ClosedXML.Excel;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Domain;
 
@@ -13,7 +14,7 @@ public static class PlanilhaImportador
     };
 
     public static ImportResult Importar(System.IO.Stream xlsx, string nomeCompetencia,
-        DateOnly inicio, DateOnly fim)
+        DateOnly inicio, DateOnly fim, ILogger? logger = null)
     {
         var res = new ImportResult
         {
@@ -25,7 +26,7 @@ public static class PlanilhaImportador
         var wsExtras = wb.TryGetWorksheet(AbaExtras, out var e) ? e : null;
         if (wsMapa == null || wsExtras == null)
         {
-            if (PareceFolha(wb))
+            if (PareceFolha(wb, logger))
             {
                 res.Erros.Add("Esta planilha parece ser um extrato de folha (REL HORAS EXTRAS - GESTOR " +
                     "MM-AAAA.xlsx) — use a importação \"Folha de horas extras (Evolução Mensal)\", não " +
@@ -43,17 +44,17 @@ public static class PlanilhaImportador
         var secoes = res.Dados.Secoes;
         var porNorm = new Dictionary<string, SecaoDados>();
         var porSigla = new Dictionary<string, SecaoDados>();
-        LerMapa(wsMapa, secoes, porNorm, porSigla);
+        LerMapa(wsMapa, secoes, porNorm, porSigla, logger);
 
         foreach (var linha in wsExtras.RowsUsed().Skip(1))
         {
-            var chapa = TextoDe(linha.Cell(1));
-            var nome = TextoDe(linha.Cell(2));
-            var funcao = TextoDe(linha.Cell(3));
-            var secao = TextoDe(linha.Cell(4));
-            var sup = TextoDe(linha.Cell(5));
-            var ger = TextoDe(linha.Cell(6));
-            var dir = TextoDe(linha.Cell(7));
+            var chapa = TextoDe(linha.Cell(1), logger);
+            var nome = TextoDe(linha.Cell(2), logger);
+            var funcao = TextoDe(linha.Cell(3), logger);
+            var secao = TextoDe(linha.Cell(4), logger);
+            var sup = TextoDe(linha.Cell(5), logger);
+            var ger = TextoDe(linha.Cell(6), logger);
+            var dir = TextoDe(linha.Cell(7), logger);
             if (chapa == "" && nome == "" && secao == "") continue;
 
             if (!LerData(linha.Cell(8), inicio, fim, res, out var data)) continue;
@@ -90,20 +91,20 @@ public static class PlanilhaImportador
     }
 
     private static void LerMapa(IXLWorksheet ws, List<SecaoDados> secoes,
-        Dictionary<string, SecaoDados> porNorm, Dictionary<string, SecaoDados> porSigla)
+        Dictionary<string, SecaoDados> porNorm, Dictionary<string, SecaoDados> porSigla, ILogger? logger = null)
     {
         foreach (var linha in ws.RowsUsed().Skip(1))
         {
-            var descricao = TextoDe(linha.Cell(1));
+            var descricao = TextoDe(linha.Cell(1), logger);
             var norm = Texto.Norm(descricao);
             if (norm == "" || norm == "TOTAL") continue;
 
             var s = new SecaoDados
             {
                 Descricao = descricao,
-                Supervisor = TextoDe(linha.Cell(2)),
-                Gerencia = TextoDe(linha.Cell(3)),
-                Diretoria = TextoDe(linha.Cell(4)),
+                Supervisor = TextoDe(linha.Cell(2), logger),
+                Gerencia = TextoDe(linha.Cell(3), logger),
+                Diretoria = TextoDe(linha.Cell(4), logger),
             };
             secoes.Add(s);
             if (!porNorm.ContainsKey(s.NormDescricao)) porNorm[s.NormDescricao] = s;
@@ -301,13 +302,13 @@ public static class PlanilhaImportador
 
     // Detecta o formato do extrato de folha (REL HORAS EXTRAS - GESTOR MM-AAAA.xlsx) pra dar
     // uma dica melhor quando alguém sobe a planilha errada em "Importar competência".
-    private static bool PareceFolha(XLWorkbook wb)
+    private static bool PareceFolha(XLWorkbook wb, ILogger? logger = null)
     {
         foreach (var ws in wb.Worksheets)
         {
             foreach (var r in ws.RowsUsed().Take(5))
             {
-                var cabecalhos = r.CellsUsed().Select(c => Texto.Norm(TextoDe(c))).ToList();
+                var cabecalhos = r.CellsUsed().Select(c => Texto.Norm(TextoDe(c, logger))).ToList();
                 var temDescEvento = cabecalhos.Any(n => n.StartsWith("DESC") && n.Contains("EVENTO"));
                 var temValorEvento = cabecalhos.Any(n => n.Contains("VALOR") && n.Contains("EVENTO"));
                 if (temDescEvento && temValorEvento)
@@ -324,7 +325,7 @@ public static class PlanilhaImportador
         return i < 0 ? n : n[..i].Trim();
     }
 
-    private static string TextoDe(IXLCell c)
+    private static string TextoDe(IXLCell c, ILogger? logger = null)
     {
         if (c.IsEmpty()) return "";
         try
@@ -338,8 +339,9 @@ public static class PlanilhaImportador
                 _ => c.GetString().Trim(),
             };
         }
-        catch
+        catch (Exception ex)
         {
+            logger?.LogWarning(ex, "Célula não-legível em {Row}x{Col}", c.Address.RowNumber, c.Address.ColumnNumber);
             return "";
         }
     }
