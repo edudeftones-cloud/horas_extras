@@ -73,9 +73,7 @@ public static class PainelEndpoints
                 ctx.Response.Headers.CacheControl = "no-store";
 
                 // Competência selecionada no painel (default: a ativa).
-                var ativa = competenciaId is null
-                    ? await store.AtivaAsync()
-                    : await store.PorIdAsync(competenciaId.Value);
+                var ativa = await store.ResolverAsync(competenciaId);
                 if (ativa is null)
                     return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
 
@@ -146,9 +144,7 @@ public static class PainelEndpoints
             {
                 ctx.Response.Headers.CacheControl = "no-store";
 
-                var ativa = competenciaId is null
-                    ? await store.AtivaAsync()
-                    : await store.PorIdAsync(competenciaId.Value);
+                var ativa = await store.ResolverAsync(competenciaId);
                 if (ativa is null)
                     return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
 

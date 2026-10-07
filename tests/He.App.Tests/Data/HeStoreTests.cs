@@ -121,6 +121,35 @@ public class HeStoreTests : IAsyncLifetime
         Assert.Equal("edu", ev.SamAccountName);
     }
 
+    [Fact]
+    public async Task ResolverAsync_com_null_delega_para_AtivaAsync()
+    {
+        await _s.SubstituirCompetenciaAsync(Nova("Set/2026", new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19), "021975"), "u1");
+        var ativa = await _s.AtivaAsync();
+        Assert.NotNull(ativa);
+
+        var resultado = await _s.ResolverAsync(null);
+
+        Assert.NotNull(resultado);
+        Assert.Equal(ativa.Id, resultado.Id);
+        Assert.Equal(ativa.Nome, resultado.Nome);
+    }
+
+    [Fact]
+    public async Task ResolverAsync_com_id_delega_para_PorIdAsync()
+    {
+        await _s.SubstituirCompetenciaAsync(Nova("Set/2026", new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19), "021975"), "u1");
+        var ativa = await _s.AtivaAsync();
+        Assert.NotNull(ativa);
+        var id = ativa.Id;
+
+        var resultado = await _s.ResolverAsync(id);
+
+        Assert.NotNull(resultado);
+        Assert.Equal(id, resultado.Id);
+        Assert.Equal(ativa.Nome, resultado.Nome);
+    }
+
     private static CompetenciaDados Nova(string nome, DateOnly ini, DateOnly fim, string chapa)
     {
         return new CompetenciaDados

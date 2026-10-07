@@ -66,7 +66,7 @@ public static class AdminEndpoints
         {
             ctx.Response.Headers.CacheControl = "no-store";
 
-            var comp = competenciaId is null ? await store.AtivaAsync() : await store.PorIdAsync(competenciaId.Value);
+            var comp = await store.ResolverAsync(competenciaId);
             if (comp is null)
                 return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
 
