@@ -20,7 +20,7 @@ public static class AuthEndpoints
             .AllowAnonymous();
 
         app.MapPost("/api/login", async (LoginDto d, ILdapLogin ldap, HeStore store, IMemoryCache cache,
-                IConfiguration cfg, HttpContext ctx, IAntiforgery af, ILoggerFactory lf) =>
+                IConfiguration cfg, HttpContext ctx, IAntiforgery af, ILoggerFactory lf, IWebHostEnvironment env) =>
             {
                 if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
 
@@ -42,9 +42,9 @@ public static class AuthEndpoints
                 catch (Exception ex)
                 {
                     // Infraestrutura (DC/timeout/TLS) — nunca 401 e NÃO incrementa o lockout.
-                    // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true (homologação).
+                    // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true EM DEVELOPMENT.
                     lf.CreateLogger("AuthEndpoints").LogError(ex, "Falha de infraestrutura no /api/login");
-                    var detalhe = cfg.GetValue("Diagnostico:ExporErros", false)
+                    var detalhe = env.IsDevelopment() && cfg.GetValue("Diagnostico:ExporErros", false)
                         ? ex.ToString()
                         : null;
                     return Results.Json(new { erro = "Serviço indisponível.", detalhe }, statusCode: 503);
