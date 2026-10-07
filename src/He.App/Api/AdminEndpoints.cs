@@ -24,6 +24,18 @@ public static class AdminEndpoints
         public DateTime Inicio { get; set; }
         public int Contagem { get; set; }
     }
+
+    private static class F
+    {
+        public const string Arquivo = "arquivo";
+        public const string Arquivos = "arquivos";
+        public const string Nome = "nome";
+        public const string Inicio = "inicio";
+        public const string Fim = "fim";
+        public const string Competencia = "competencia";
+        public const string Meta = "meta";
+    }
+
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/competencias", async (HeStore store, HttpContext ctx) =>
@@ -154,15 +166,15 @@ public static class AdminEndpoints
                 return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400);
             }
 
-            var arquivo = form.Files.GetFile("arquivo");
-            var nome = form["nome"].ToString();
-            var inicio = form["inicio"].ToString();
-            var fim = form["fim"].ToString();
+            var arquivo = form.Files.GetFile(F.Arquivo);
+            var nome = form[F.Nome].ToString();
+            var inicio = form[F.Inicio].ToString();
+            var fim = form[F.Fim].ToString();
 
             // Fallback: campo JSON "meta" com { nome, inicio, fim } quando não vierem no form.
             if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(inicio) || string.IsNullOrWhiteSpace(fim))
             {
-                var meta = form["meta"].ToString();
+                var meta = form[F.Meta].ToString();
                 if (!string.IsNullOrWhiteSpace(meta))
                 {
                     try
@@ -236,8 +248,8 @@ public static class AdminEndpoints
                 return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400);
             }
 
-            var arquivo = form.Files.GetFile("arquivo");
-            var competencia = form["competencia"].ToString();
+            var arquivo = form.Files.GetFile(F.Arquivo);
+            var competencia = form[F.Competencia].ToString();
 
             var errArq = ValidarArquivo(arquivo);
             if (errArq is not null)
@@ -302,7 +314,7 @@ public static class AdminEndpoints
             try { form = await ctx.Request.ReadFormAsync(); }
             catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
 
-            var arquivo = form.Files.GetFile("arquivo");
+            var arquivo = form.Files.GetFile(F.Arquivo);
 
             var errArq = ValidarArquivo(arquivo);
             if (errArq is not null)
@@ -367,12 +379,12 @@ public static class AdminEndpoints
             try { form = await ctx.Request.ReadFormAsync(); }
             catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
 
-            var nome = form["nome"].ToString().Trim();
-            var inicio = form["inicio"].ToString();
-            var fim = form["fim"].ToString();
-            var competencia = form["competencia"].ToString();
+            var nome = form[F.Nome].ToString().Trim();
+            var inicio = form[F.Inicio].ToString();
+            var fim = form[F.Fim].ToString();
+            var competencia = form[F.Competencia].ToString();
 
-            var arquivos = form.Files.GetFiles("arquivos");
+            var arquivos = form.Files.GetFiles(F.Arquivos);
             if (arquivos.Count == 0)
                 return Results.Json(new { erro = "Nenhum arquivo enviado." }, statusCode: 400);
             if (arquivos.Count > 3)
