@@ -39,4 +39,38 @@ public static class PlanilhaDetector
 
         return TipoPlanilha.Desconhecido;
     }
+
+    public static HashSet<TipoPlanilha> DetectarTodos(Stream xlsx)
+    {
+        var tipos = new HashSet<TipoPlanilha>();
+        xlsx.Position = 0;
+        using var wb = new XLWorkbook(xlsx);
+
+        if (wb.TryGetWorksheet("GESTORES POR SEÇÃO", out _) && wb.TryGetWorksheet("EXTRAS", out _))
+            tipos.Add(TipoPlanilha.Extras);
+
+        bool temDescEvento = false, temValorEvento = false;
+        bool temExtra = false, temIntra = false, temInter = false;
+
+        foreach (var ws in wb.Worksheets)
+        {
+            foreach (var r in ws.RowsUsed().Take(5))
+            {
+                foreach (var c in r.CellsUsed())
+                {
+                    var n = Texto.Norm(c.GetFormattedString());
+                    if (n.StartsWith("DESC") && n.Contains("EVENTO")) temDescEvento = true;
+                    if (n.Contains("VALOR") && n.Contains("EVENTO")) temValorEvento = true;
+                    if (n.Contains("EXTRA EXECUTADAS")) temExtra = true;
+                    if (n == "INTRAJORNADA") temIntra = true;
+                    if (n == "INTERJORNADA") temInter = true;
+                }
+            }
+        }
+
+        if (temExtra && (temIntra || temInter)) tipos.Add(TipoPlanilha.Divergencias);
+        if (temDescEvento && temValorEvento) tipos.Add(TipoPlanilha.Folha);
+
+        return tipos;
+    }
 }

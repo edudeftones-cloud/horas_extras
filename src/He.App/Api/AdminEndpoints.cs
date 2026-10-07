@@ -244,26 +244,42 @@ public static class AdminEndpoints
             });
 
         admin.MapPost("/import", async (HttpContext ctx, IAntiforgery af,
-                ImportacaoService imp, ICurrentUser cu, IMemoryCache cache) =>
+                ImportacaoService impExtras, FolhaImportacaoService impFolha,
+                DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
             if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
-            try
-            {
-                form = await ctx.Request.ReadFormAsync();
-            }
-            catch
-            {
-                return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400);
-            }
+            try { form = await ctx.Request.ReadFormAsync(); }
+            catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
 
             var arquivo = form.Files.GetFile(F.Arquivo);
+
+            var errArq = ValidarArquivo(arquivo);
+            if (errArq is not null)
+                return Results.Json(new { erro = errArq }, statusCode: 400);
+            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            if (errMagic is not null)
+                return Results.Json(new { erro = errMagic }, statusCode: 400);
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
+
+            using var ms = new MemoryStream();
+            await arquivo.OpenReadStream().CopyToAsync(ms);
+            ms.Position = 0;
+
+            HashSet<TipoPlanilha> tipos;
+            try { tipos = PlanilhaDetector.DetectarTodos(ms); }
+            catch { return Results.Json(new { erro = "Arquivo corrompido ou formato inválido." }, statusCode: 400); }
+
+            if (tipos.Count == 0)
+                return Results.Json(new { erro = "Nenhuma aba reconhecida. Use o template disponível em GET /api/admin/template." }, statusCode: 400);
+
+            // Ler campos de competência (obrigatórios se EXTRAS presente)
             var nome = form[F.Nome].ToString();
             var inicio = form[F.Inicio].ToString();
             var fim = form[F.Fim].ToString();
 
-            // Fallback: campo JSON "meta" com { nome, inicio, fim } quando não vierem no form.
             if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(inicio) || string.IsNullOrWhiteSpace(fim))
             {
                 var meta = form[F.Meta].ToString();
@@ -284,37 +300,98 @@ public static class AdminEndpoints
                 }
             }
 
+            DateOnly ini = default, f = default;
             nome = nome?.Trim() ?? "";
-            if (nome.Length == 0)
-                return Results.Json(new { erro = "Campo 'nome' é obrigatório." }, statusCode: 400);
-            if (!TentarData(inicio, out var ini) || !TentarData(fim, out var f))
-                return Results.Json(new { erro = "Datas 'inicio'/'fim' inválidas (esperado yyyy-MM-dd)." }, statusCode: 400);
-            if (f < ini)
-                return Results.Json(new { erro = "'fim' deve ser maior ou igual a 'inicio'." }, statusCode: 400);
 
-            var errArq = ValidarArquivo(arquivo);
-            if (errArq is not null)
-                return Results.Json(new { erro = errArq }, statusCode: 400);
-            var errMagic = await ValidarMagicBytesAsync(arquivo!);
-            if (errMagic is not null)
-                return Results.Json(new { erro = errMagic }, statusCode: 400);
-            if (UploadEstourou(cache, cu.Sam))
-                return Results.StatusCode(429);
+            if (tipos.Contains(TipoPlanilha.Extras))
+            {
+                if (nome.Length == 0)
+                    return Results.Json(new { erro = "Campo 'nome' é obrigatório quando a planilha contém dados de extras." }, statusCode: 400);
+                if (!TentarData(inicio, out ini) || !TentarData(fim, out f))
+                    return Results.Json(new { erro = "Datas 'inicio'/'fim' inválidas (esperado yyyy-MM-dd)." }, statusCode: 400);
+                if (f < ini)
+                    return Results.Json(new { erro = "'fim' deve ser maior ou igual a 'inicio'." }, statusCode: 400);
+            }
 
-            using var stream = arquivo.OpenReadStream();
-            var res = await imp.ImportarAsync(stream, nome, ini, f, cu.Sam);
+            object? extrasRes = null, folhaRes = null, divRes = null;
+            var abasDetectadas = new List<string>();
 
-            if (!res.Sucesso)
-                return Results.Json(new { erro = res.Erro ?? "Falha na importação.", erros = res.Erros }, statusCode: 400);
+            // EXTRAS
+            if (tipos.Contains(TipoPlanilha.Extras))
+            {
+                abasDetectadas.Add("EXTRAS");
+                ms.Position = 0;
+                var rE = await impExtras.ImportarAsync(ms, nome, ini, f, cu.Sam);
+                extrasRes = new
+                {
+                    sucesso = rE.Sucesso,
+                    competenciaId = rE.CompetenciaId,
+                    secoes = rE.Secoes,
+                    lancamentos = rE.Lancamentos,
+                    erros = rE.Erros,
+                    avisos = rE.Avisos,
+                    orfaos = rE.Orfaos,
+                };
+            }
+
+            // FOLHA
+            if (tipos.Contains(TipoPlanilha.Folha))
+            {
+                abasDetectadas.Add("FOLHA");
+                ms.Position = 0;
+                var rF = await impFolha.ImportarAsync(ms, null, cu.Sam);
+                folhaRes = new
+                {
+                    sucesso = rF.Sucesso,
+                    competencia = rF.Competencia,
+                    lancamentos = rF.Lancamentos,
+                    colaboradores = rF.Colaboradores,
+                    horas = rF.Horas,
+                    valor = rF.Valor,
+                    erros = rF.Erros,
+                    avisos = rF.Avisos,
+                };
+            }
+
+            // DIVERGÊNCIAS
+            if (tipos.Contains(TipoPlanilha.Divergencias))
+            {
+                abasDetectadas.Add("DIVERGÊNCIAS");
+                var ativa = await store.AtivaAsync();
+                if (ativa is null)
+                {
+                    divRes = new
+                    {
+                        sucesso = false,
+                        competencia = (string?)null,
+                        lancamentos = 0,
+                        colaboradores = 0,
+                        erros = new List<string> { "Nenhuma competência ativa. Importe primeiro a planilha de extras." },
+                        avisos = new List<string>(),
+                    };
+                }
+                else
+                {
+                    ms.Position = 0;
+                    var rD = await impDiv.ImportarAsync(ms, ativa.Id, cu.Sam);
+                    divRes = new
+                    {
+                        sucesso = rD.Sucesso,
+                        competencia = rD.Competencia,
+                        lancamentos = rD.Lancamentos,
+                        colaboradores = rD.Colaboradores,
+                        erros = rD.Erros,
+                        avisos = rD.Avisos,
+                    };
+                }
+            }
 
             return Results.Ok(new
             {
-                competenciaId = res.CompetenciaId,
-                secoes = res.Secoes,
-                lancamentos = res.Lancamentos,
-                erros = res.Erros,
-                avisos = res.Avisos,
-                orfaos = res.Orfaos
+                extras = extrasRes,
+                folha = folhaRes,
+                divergencias = divRes,
+                abasDetectadas,
             });
         });
 

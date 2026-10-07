@@ -46,4 +46,40 @@ public class PlanilhaDetectorTests
 
         Assert.Equal(TipoPlanilha.Desconhecido, PlanilhaDetector.Detectar(ms));
     }
+
+    [Fact]
+    public void DetectarTodos_retorna_todos_os_tipos_presentes()
+    {
+        var folhaCab = new[] { "CHAPA", "NOME", "DESC. EVENTO", "VALOR EVENTO TOTAL", "MESCOMP", "ANOCOMP" };
+        var divCab = new[] { "CHAPA", "NOME", "DATA", "EXTRA EXECUTADAS ACIMA 2H", "INTRAJORNADA", "INTERJORNADA" };
+
+        using var ms = new XlsxBuilder()
+            .ComMapa(("SEC A", "SUP", "GER", "DIR"))
+            .ComExtras(("001", "NOME", "FUN", "SEC A", "SUP", "GER", "DIR", "01/09/2026", "2:30"))
+            .ComFolha(folhaCab, new object?[] { "001", "NOME", "HORA EXTRA 60%", 500.0, 9, 2026 })
+            .ComDivergencias(divCab, new object?[] { "001", "NOME", "01/09/2026", "02:30", "", "" })
+            .Gerar();
+
+        var tipos = PlanilhaDetector.DetectarTodos(ms);
+
+        Assert.Contains(TipoPlanilha.Extras, tipos);
+        Assert.Contains(TipoPlanilha.Folha, tipos);
+        Assert.Contains(TipoPlanilha.Divergencias, tipos);
+        Assert.DoesNotContain(TipoPlanilha.Desconhecido, tipos);
+    }
+
+    [Fact]
+    public void DetectarTodos_com_apenas_folha_retorna_so_folha()
+    {
+        var folhaCab = new[] { "CHAPA", "NOME", "DESC. EVENTO", "VALOR EVENTO TOTAL", "MESCOMP", "ANOCOMP" };
+        using var ms = new XlsxBuilder()
+            .ComFolha(folhaCab, new object?[] { "001", "NOME", "HORA EXTRA 60%", 500.0, 9, 2026 })
+            .Gerar();
+
+        var tipos = PlanilhaDetector.DetectarTodos(ms);
+
+        Assert.Contains(TipoPlanilha.Folha, tipos);
+        Assert.DoesNotContain(TipoPlanilha.Extras, tipos);
+        Assert.DoesNotContain(TipoPlanilha.Divergencias, tipos);
+    }
 }
