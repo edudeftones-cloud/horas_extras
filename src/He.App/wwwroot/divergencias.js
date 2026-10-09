@@ -58,7 +58,7 @@
     try { D = await api('/api/divergencias'); } catch { D = null; }
     finally { carregando = false; }
     if (!D) {
-      $('divKpis').innerHTML = '<div class="empty" style="grid-column:1/-1">Nenhuma divergência importada. A Auditoria pode importar em <a class="link" href="admin/import.html">Administração</a>.</div>';
+      $('divKpis').innerHTML = '<div class="empty">Nenhuma divergência importada. A Auditoria pode importar em <a class="link" href="admin/import.html">Administração</a>.</div>';
       return;
     }
     render();
@@ -99,7 +99,7 @@
     el.innerHTML = IND.map((ind, i) => {
       const cnt = base.filter(x => x[0] === i).length;
       const on = tipoSel === i;
-      return '<div class="kpi" data-k="' + i + '" role="button" tabindex="0" aria-pressed="' + on + '" style="--k:' + ind.cor + '">' +
+      return '<div class="kpi" data-k="' + i + '" data-cor="' + esc(ind.cor) + '" role="button" tabindex="0" aria-pressed="' + on + '">' +
         '<div class="lbl">' + esc(ind.nome) + '</div>' +
         '<div class="val mono">' + INTL.format(cnt) + '</div>' +
         '<div class="sub">' + esc(ind.unid) + '</div>' +
@@ -107,6 +107,7 @@
         '</div>';
     }).join('');
     el.querySelectorAll('.kpi[data-k]').forEach(b => {
+      b.style.setProperty('--k', b.dataset.cor);
       b.addEventListener('click', () => {
         const idx = Number(b.dataset.k);
         tipoSel = tipoSel === idx ? -1 : idx;
@@ -135,8 +136,9 @@
       b.type = 'button';
       b.className = 'brow' + (gerFiltro === k ? ' hot' : '');
       b.innerHTML = '<span class="nm" title="' + esc(k) + '">' + esc(k) + '</span>' +
-        '<span class="tk"><i style="width:' + (v / max * 100).toFixed(1) + '%"></i></span>' +
+        '<span class="tk"><i></i></span>' +
         '<span class="hv mono">' + INTL.format(v) + '</span>';
+      b.querySelector('.tk i').style.width = (v / max * 100).toFixed(1) + '%';
       b.addEventListener('click', () => {
         gerFiltro = gerFiltro === k ? '' : k;
         supFiltro = ''; colSel = ''; pg = 0;
@@ -211,8 +213,9 @@
       b.type = 'button';
       b.className = 'brow' + (supFiltro === k ? ' hot' : '');
       b.innerHTML = '<span class="nm" title="' + esc(k) + '">' + esc(k) + '</span>' +
-        '<span class="tk"><i style="width:' + (v / max * 100).toFixed(1) + '%"></i></span>' +
+        '<span class="tk"><i></i></span>' +
         '<span class="hv mono">' + INTL.format(v) + '</span>';
+      b.querySelector('.tk i').style.width = (v / max * 100).toFixed(1) + '%';
       b.addEventListener('click', () => {
         supFiltro = supFiltro === k ? '' : k;
         colSel = ''; pg = 0;
@@ -241,13 +244,14 @@
       '<thead><tr><th>Gerência</th>' + IND.map(i => '<th>' + esc(i.nome) + '</th>').join('') + '<th>Total</th></tr></thead>' +
       '<tbody>' + arr.map(x => '<tr class="matrix-click" data-g="' + esc(x.g) + '">' +
         '<td>' + esc(x.g) + '</td>' +
-        x.c.map((v) => '<td class="num heat" style="--h:' + (v / (maxT || 1)).toFixed(3) + '">' + INTL.format(v) + '</td>').join('') +
+        x.c.map((v) => '<td class="num heat" data-h="' + (v / (maxT || 1)).toFixed(3) + '">' + INTL.format(v) + '</td>').join('') +
         '<td class="num mono"><strong>' + INTL.format(x.t) + '</strong></td>' +
       '</tr>').join('') + '</tbody>' +
       '<tfoot><tr><td>Total</td>' +
         IND.map((_, i) => '<td class="num">' + INTL.format(arr.reduce((a, x) => a + x.c[i], 0)) + '</td>').join('') +
         '<td class="num mono"><strong>' + INTL.format(arr.reduce((a, x) => a + x.t, 0)) + '</strong></td></tr></tfoot>';
 
+    el.querySelectorAll('.heat[data-h]').forEach(td => td.style.setProperty('--h', td.dataset.h));
     el.querySelectorAll('.matrix-click').forEach(tr => tr.addEventListener('click', () => {
       gerFiltro = tr.dataset.g || '';
       supFiltro = ''; colSel = ''; pg = 0;

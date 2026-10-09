@@ -148,7 +148,7 @@ main:focus{outline:none}
 .brow.hot .tk i{background:var(--amber)}
 .brow .hv{font-size:.78rem;font-weight:600;text-align:right;color:var(--heading)}
 .brow.static{cursor:default}.brow.static:hover{background:none}
-.empty{font-size:var(--fs-sm);color:var(--ink-3);padding:var(--sp-4) var(--sp-1)}
+.empty{font-size:var(--fs-sm);color:var(--ink-3);padding:var(--sp-4) var(--sp-1);grid-column:1/-1}
 
 /* ---------- régua de competência (assinatura) ---------- */
 .regua{display:flex;gap:3px;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:var(--sp-2);margin-top:var(--sp-2)}
