@@ -24,6 +24,18 @@ public static class AdminEndpoints
         public DateTime Inicio { get; set; }
         public int Contagem { get; set; }
     }
+
+    private static class F
+    {
+        public const string Arquivo = "arquivo";
+        public const string Arquivos = "arquivos";
+        public const string Nome = "nome";
+        public const string Inicio = "inicio";
+        public const string Fim = "fim";
+        public const string Competencia = "competencia";
+        public const string Meta = "meta";
+    }
+
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/competencias", async (HeStore store, HttpContext ctx) =>
@@ -43,13 +55,112 @@ public static class AdminEndpoints
 
         var admin = app.MapGroup("/api/admin").RequireAuthorization("Auditor");
 
+        admin.MapGet("/template", () =>
+        {
+            using var wb = new XLWorkbook();
+
+            // Aba 1: GESTORES POR SEÇÃO
+            var wsMapa = wb.AddWorksheet("GESTORES POR SEÇÃO");
+            string[] hMapa = { "Seção", "Supervisor", "Gerência", "Diretoria" };
+            for (var c = 0; c < hMapa.Length; c++)
+            {
+                var cell = wsMapa.Cell(1, c + 1);
+                cell.Value = hMapa[c];
+                cell.Style.Font.Bold = true;
+            }
+            wsMapa.Cell(2, 1).Value = "SEALM - SERV. ALMOXARIFADO";
+            wsMapa.Cell(2, 2).Value = "NOME DO SUPERVISOR";
+            wsMapa.Cell(2, 3).Value = "NOME DO GERENTE";
+            wsMapa.Cell(2, 4).Value = "NOME DO DIRETOR";
+            wsMapa.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Aba 2: EXTRAS
+            var wsExtras = wb.AddWorksheet("EXTRAS");
+            string[] hExtras = { "Chapa", "Nome", "Função", "Seção", "Supervisor", "Gerência", "Diretoria", "Data", "Duração" };
+            for (var c = 0; c < hExtras.Length; c++)
+            {
+                var cell = wsExtras.Cell(1, c + 1);
+                cell.Value = hExtras[c];
+                cell.Style.Font.Bold = true;
+            }
+            wsExtras.Cell(2, 1).Value = "000001";
+            wsExtras.Cell(2, 2).Value = "NOME DO COLABORADOR";
+            wsExtras.Cell(2, 3).Value = "CARGO";
+            wsExtras.Cell(2, 4).Value = "SEALM - SERV. ALMOXARIFADO";
+            wsExtras.Cell(2, 5).Value = "NOME DO SUPERVISOR";
+            wsExtras.Cell(2, 6).Value = "NOME DO GERENTE";
+            wsExtras.Cell(2, 7).Value = "NOME DO DIRETOR";
+            wsExtras.Cell(2, 8).Value = "20/09/2026";
+            wsExtras.Cell(2, 9).Value = "1:30";
+            wsExtras.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Aba 3: FOLHA
+            var wsFolha = wb.AddWorksheet("FOLHA");
+            string[] hFolha = { "Chapa", "Nome", "Função", "Seção", "Desc. Evento", "Ref. Evento (Horas)", "Valor Evento Total", "MESCOMP", "ANOCOMP" };
+            for (var c = 0; c < hFolha.Length; c++)
+            {
+                var cell = wsFolha.Cell(1, c + 1);
+                cell.Value = hFolha[c];
+                cell.Style.Font.Bold = true;
+            }
+            var agora = DateTime.Now;
+            wsFolha.Cell(2, 1).Value = "000001";
+            wsFolha.Cell(2, 2).Value = "NOME DO COLABORADOR";
+            wsFolha.Cell(2, 3).Value = "CARGO";
+            wsFolha.Cell(2, 4).Value = "SEÇÃO";
+            wsFolha.Cell(2, 5).Value = "HORA EXTRA 60%";
+            wsFolha.Cell(2, 6).Value = 10.0;
+            wsFolha.Cell(2, 7).Value = 500.00;
+            wsFolha.Cell(2, 8).Value = agora.Month;
+            wsFolha.Cell(2, 9).Value = agora.Year;
+            wsFolha.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Aba 4: DIVERGÊNCIAS
+            var wsDiv = wb.AddWorksheet("DIVERGÊNCIAS");
+            string[] hDiv = { "Chapa", "Nome", "Seção", "Função", "Horário", "Período",
+                "Data", "Dia_Semana", "Batida1", "Batida2", "Batida3", "Batida4",
+                "HTrab", "Extra Executadas Acima 2h", "Intrajornada", "Interjornada",
+                "7 Dias Sem Folga", "Batidas Incluídas" };
+            for (var c = 0; c < hDiv.Length; c++)
+            {
+                var cell = wsDiv.Cell(1, c + 1);
+                cell.Value = hDiv[c];
+                cell.Style.Font.Bold = true;
+            }
+            wsDiv.Cell(2, 1).Value = "000001";
+            wsDiv.Cell(2, 2).Value = "NOME DO COLABORADOR";
+            wsDiv.Cell(2, 3).Value = "SEÇÃO";
+            wsDiv.Cell(2, 4).Value = "CARGO";
+            wsDiv.Cell(2, 5).Value = "08:00 - 17:00";
+            wsDiv.Cell(2, 6).Value = "20/08/2026 à 19/09/2026";
+            wsDiv.Cell(2, 7).Value = "20/08/2026";
+            wsDiv.Cell(2, 8).Value = "Quinta";
+            wsDiv.Cell(2, 9).Value = "08:00";
+            wsDiv.Cell(2, 10).Value = "12:00";
+            wsDiv.Cell(2, 11).Value = "13:00";
+            wsDiv.Cell(2, 12).Value = "19:30";
+            wsDiv.Cell(2, 13).Value = "10:30";
+            wsDiv.Cell(2, 14).Value = "02:30";
+            wsDiv.Cell(2, 15).Value = "";
+            wsDiv.Cell(2, 16).Value = "";
+            wsDiv.Cell(2, 17).Value = "";
+            wsDiv.Cell(2, 18).Value = 4;
+            wsDiv.Row(2).Style.Font.FontColor = XLColor.Gray;
+
+            // Auto-width em todas as abas
+            foreach (var ws in wb.Worksheets)
+                ws.Columns().AdjustToContents();
+
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            return Results.File(ms.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "template-horas-extras.xlsx");
+        });
+
         admin.MapDelete("/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
             var ok = await store.ExcluirCompetenciaAsync(id, cu.Sam);
             return ok ? Results.NoContent() : Results.NotFound();
         });
@@ -58,7 +169,7 @@ public static class AdminEndpoints
         {
             ctx.Response.Headers.CacheControl = "no-store";
 
-            var comp = competenciaId is null ? await store.AtivaAsync() : await store.PorIdAsync(competenciaId.Value);
+            var comp = await store.ResolverAsync(competenciaId);
             if (comp is null)
                 return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
 
@@ -133,36 +244,45 @@ public static class AdminEndpoints
             });
 
         admin.MapPost("/import", async (HttpContext ctx, IAntiforgery af,
-                ImportacaoService imp, ICurrentUser cu) =>
+                ImportacaoService impExtras, FolhaImportacaoService impFolha,
+                DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
-            try
-            {
-                form = await ctx.Request.ReadFormAsync();
-            }
-            catch
-            {
-                return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400);
-            }
+            try { form = await ctx.Request.ReadFormAsync(); }
+            catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
 
-            var arquivo = form.Files.GetFile("arquivo");
-            var nome = form["nome"].ToString();
-            var inicio = form["inicio"].ToString();
-            var fim = form["fim"].ToString();
+            var arquivo = form.Files.GetFile(F.Arquivo);
 
-            // Fallback: campo JSON "meta" com { nome, inicio, fim } quando não vierem no form.
+            var errArq = ValidarArquivo(arquivo);
+            if (errArq is not null)
+                return Results.Json(new { erro = errArq }, statusCode: 400);
+            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            if (errMagic is not null)
+                return Results.Json(new { erro = errMagic }, statusCode: 400);
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
+
+            using var ms = new MemoryStream();
+            await arquivo.OpenReadStream().CopyToAsync(ms);
+            ms.Position = 0;
+
+            HashSet<TipoPlanilha> tipos;
+            try { tipos = PlanilhaDetector.DetectarTodos(ms); }
+            catch { return Results.Json(new { erro = "Arquivo corrompido ou formato inválido." }, statusCode: 400); }
+
+            if (tipos.Count == 0)
+                return Results.Json(new { erro = "Nenhuma aba reconhecida. Use o template disponível em GET /api/admin/template." }, statusCode: 400);
+
+            // Ler campos de competência (obrigatórios se EXTRAS presente)
+            var nome = form[F.Nome].ToString();
+            var inicio = form[F.Inicio].ToString();
+            var fim = form[F.Fim].ToString();
+
             if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(inicio) || string.IsNullOrWhiteSpace(fim))
             {
-                var meta = form["meta"].ToString();
+                var meta = form[F.Meta].ToString();
                 if (!string.IsNullOrWhiteSpace(meta))
                 {
                     try
@@ -180,44 +300,105 @@ public static class AdminEndpoints
                 }
             }
 
+            DateOnly ini = default, f = default;
             nome = nome?.Trim() ?? "";
-            if (nome.Length == 0)
-                return Results.Json(new { erro = "Campo 'nome' é obrigatório." }, statusCode: 400);
-            if (!TentarData(inicio, out var ini) || !TentarData(fim, out var f))
-                return Results.Json(new { erro = "Datas 'inicio'/'fim' inválidas (esperado yyyy-MM-dd)." }, statusCode: 400);
-            if (f < ini)
-                return Results.Json(new { erro = "'fim' deve ser maior ou igual a 'inicio'." }, statusCode: 400);
-            if (arquivo is null || arquivo.Length == 0)
-                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
 
-            using var stream = arquivo.OpenReadStream();
-            var res = await imp.ImportarAsync(stream, nome, ini, f, cu.Sam);
+            if (tipos.Contains(TipoPlanilha.Extras))
+            {
+                if (nome.Length == 0)
+                    return Results.Json(new { erro = "Campo 'nome' é obrigatório quando a planilha contém dados de extras." }, statusCode: 400);
+                if (!TentarData(inicio, out ini) || !TentarData(fim, out f))
+                    return Results.Json(new { erro = "Datas 'inicio'/'fim' inválidas (esperado yyyy-MM-dd)." }, statusCode: 400);
+                if (f < ini)
+                    return Results.Json(new { erro = "'fim' deve ser maior ou igual a 'inicio'." }, statusCode: 400);
+            }
 
-            if (!res.Sucesso)
-                return Results.Json(new { erro = res.Erro ?? "Falha na importação.", erros = res.Erros }, statusCode: 400);
+            object? extrasRes = null, folhaRes = null, divRes = null;
+            var abasDetectadas = new List<string>();
+
+            // EXTRAS
+            if (tipos.Contains(TipoPlanilha.Extras))
+            {
+                abasDetectadas.Add("EXTRAS");
+                ms.Position = 0;
+                var rE = await impExtras.ImportarAsync(ms, nome, ini, f, cu.Sam);
+                extrasRes = new
+                {
+                    sucesso = rE.Sucesso,
+                    competenciaId = rE.CompetenciaId,
+                    secoes = rE.Secoes,
+                    lancamentos = rE.Lancamentos,
+                    erros = rE.Erros,
+                    avisos = rE.Avisos,
+                    orfaos = rE.Orfaos,
+                };
+            }
+
+            // FOLHA
+            if (tipos.Contains(TipoPlanilha.Folha))
+            {
+                abasDetectadas.Add("FOLHA");
+                ms.Position = 0;
+                var rF = await impFolha.ImportarAsync(ms, null, cu.Sam);
+                folhaRes = new
+                {
+                    sucesso = rF.Sucesso,
+                    competencia = rF.Competencia,
+                    lancamentos = rF.Lancamentos,
+                    colaboradores = rF.Colaboradores,
+                    horas = rF.Horas,
+                    valor = rF.Valor,
+                    erros = rF.Erros,
+                    avisos = rF.Avisos,
+                };
+            }
+
+            // DIVERGÊNCIAS
+            if (tipos.Contains(TipoPlanilha.Divergencias))
+            {
+                abasDetectadas.Add("DIVERGÊNCIAS");
+                var ativa = await store.AtivaAsync();
+                if (ativa is null)
+                {
+                    divRes = new
+                    {
+                        sucesso = false,
+                        competencia = (string?)null,
+                        lancamentos = 0,
+                        colaboradores = 0,
+                        erros = new List<string> { "Nenhuma competência ativa. Importe primeiro a planilha de extras." },
+                        avisos = new List<string>(),
+                    };
+                }
+                else
+                {
+                    ms.Position = 0;
+                    var rD = await impDiv.ImportarAsync(ms, ativa.Id, cu.Sam);
+                    divRes = new
+                    {
+                        sucesso = rD.Sucesso,
+                        competencia = rD.Competencia,
+                        lancamentos = rD.Lancamentos,
+                        colaboradores = rD.Colaboradores,
+                        erros = rD.Erros,
+                        avisos = rD.Avisos,
+                    };
+                }
+            }
 
             return Results.Ok(new
             {
-                competenciaId = res.CompetenciaId,
-                secoes = res.Secoes,
-                lancamentos = res.Lancamentos,
-                erros = res.Erros,
-                avisos = res.Avisos,
-                orfaos = res.Orfaos
+                extras = extrasRes,
+                folha = folhaRes,
+                divergencias = divRes,
+                abasDetectadas,
             });
         });
 
         admin.MapPost("/folha/import", async (HttpContext ctx, IAntiforgery af,
-                FolhaImportacaoService imp, ICurrentUser cu) =>
+                FolhaImportacaoService imp, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
             try
@@ -229,10 +410,17 @@ public static class AdminEndpoints
                 return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400);
             }
 
-            var arquivo = form.Files.GetFile("arquivo");
-            var competencia = form["competencia"].ToString();
-            if (arquivo is null || arquivo.Length == 0)
-                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+            var arquivo = form.Files.GetFile(F.Arquivo);
+            var competencia = form[F.Competencia].ToString();
+
+            var errArq = ValidarArquivo(arquivo);
+            if (errArq is not null)
+                return Results.Json(new { erro = errArq }, statusCode: 400);
+            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            if (errMagic is not null)
+                return Results.Json(new { erro = errMagic }, statusCode: 400);
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
 
             using var stream = arquivo.OpenReadStream();
             var res = await imp.ImportarAsync(stream, string.IsNullOrWhiteSpace(competencia) ? null : competencia, cu.Sam);
@@ -263,34 +451,30 @@ public static class AdminEndpoints
         admin.MapDelete("/folha/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af,
                 HeStore store, ICurrentUser cu) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
             var ok = await store.ExcluirFolhaCompetenciaAsync(id, cu.Sam);
             return ok ? Results.NoContent() : Results.NotFound();
         });
 
         admin.MapPost("/divergencias/import", async (HttpContext ctx, IAntiforgery af,
-                DivergenciaImportacaoService imp, HeStore store, ICurrentUser cu) =>
+                DivergenciaImportacaoService imp, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
             try { form = await ctx.Request.ReadFormAsync(); }
             catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
 
-            var arquivo = form.Files.GetFile("arquivo");
-            if (arquivo is null || arquivo.Length == 0)
-                return Results.Json(new { erro = "Anexe o arquivo .xlsx no campo 'arquivo'." }, statusCode: 400);
+            var arquivo = form.Files.GetFile(F.Arquivo);
+
+            var errArq = ValidarArquivo(arquivo);
+            if (errArq is not null)
+                return Results.Json(new { erro = errArq }, statusCode: 400);
+            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            if (errMagic is not null)
+                return Results.Json(new { erro = errMagic }, statusCode: 400);
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
 
             var ativa = await store.AtivaAsync();
             if (ativa is null)
@@ -323,45 +507,46 @@ public static class AdminEndpoints
         admin.MapDelete("/divergencias/competencias/{id:int}", async (int id, HttpContext ctx, IAntiforgery af,
                 HeStore store, ICurrentUser cu) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
             var ok = await store.ExcluirDivergenciaCompetenciaAsync(id, cu.Sam);
             return ok ? Results.NoContent() : Results.NotFound();
         });
 
         admin.MapPost("/import-unificado", async (HttpContext ctx, IAntiforgery af,
                 ImportacaoService impExtras, FolhaImportacaoService impFolha,
-                DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu) =>
+                DivergenciaImportacaoService impDiv, HeStore store, ICurrentUser cu, IMemoryCache cache) =>
         {
-            try { await af.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             IFormCollection form;
             try { form = await ctx.Request.ReadFormAsync(); }
             catch { return Results.Json(new { erro = "Multipart/form-data inválido." }, statusCode: 400); }
 
-            var nome = form["nome"].ToString().Trim();
-            var inicio = form["inicio"].ToString();
-            var fim = form["fim"].ToString();
-            var competencia = form["competencia"].ToString();
+            var nome = form[F.Nome].ToString().Trim();
+            var inicio = form[F.Inicio].ToString();
+            var fim = form[F.Fim].ToString();
+            var competencia = form[F.Competencia].ToString();
 
-            var arquivos = form.Files.GetFiles("arquivos");
+            var arquivos = form.Files.GetFiles(F.Arquivos);
             if (arquivos.Count == 0)
                 return Results.Json(new { erro = "Nenhum arquivo enviado." }, statusCode: 400);
             if (arquivos.Count > 3)
                 return Results.Json(new { erro = "Máximo de 3 arquivos permitidos." }, statusCode: 400);
+
+            if (UploadEstourou(cache, cu.Sam))
+                return Results.StatusCode(429);
 
             var resultados = new List<object>();
             var tiposEncontrados = new HashSet<TipoPlanilha>();
 
             foreach (var arq in arquivos)
             {
+                if (arq.Length > 50_000_000)
+                {
+                    resultados.Add(new { arquivo = arq.FileName, tipo = "Erro", erro = "Arquivo excede 50 MB." });
+                    continue;
+                }
+
                 using var ms = new MemoryStream();
                 await arq.CopyToAsync(ms);
                 ms.Position = 0;
@@ -448,14 +633,7 @@ public static class AdminEndpoints
 
         admin.MapPost("/vinculos", async (VincularDto d, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             if (d is null
                 || string.IsNullOrWhiteSpace(d.Sid) || string.IsNullOrWhiteSpace(d.Sam)
@@ -489,14 +667,7 @@ public static class AdminEndpoints
 
         admin.MapDelete("/vinculos/{sid}", async (string sid, HttpContext ctx, IAntiforgery af, HeStore store, ICurrentUser cu) =>
         {
-            try
-            {
-                await af.ValidateRequestAsync(ctx);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-            }
+            if (await ValidarAntiforgery(af, ctx) is { } err) return err;
 
             await store.DesvincularAsync(sid, cu.Sam);
             return Results.NoContent();
@@ -627,5 +798,64 @@ public static class AdminEndpoints
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();
+    }
+
+    private static readonly byte[] ZipMagic = { 0x50, 0x4B, 0x03, 0x04 };
+
+    private static string? ValidarArquivo(IFormFile? arquivo)
+    {
+        if (arquivo is null || arquivo.Length == 0)
+            return "Anexe o arquivo .xlsx no campo correspondente.";
+        if (arquivo.Length > 50_000_000)
+            return "Arquivo excede o limite de 50 MB.";
+        var ct = arquivo.ContentType ?? "";
+        if (!ct.Contains("spreadsheetml", StringComparison.OrdinalIgnoreCase)
+            && !ct.Contains("openxmlformats", StringComparison.OrdinalIgnoreCase)
+            && !ct.Contains("octet-stream", StringComparison.OrdinalIgnoreCase)
+            && !ct.Contains("zip", StringComparison.OrdinalIgnoreCase))
+            return $"Tipo de arquivo não aceito: '{ct}'. Envie um .xlsx.";
+        return null;
+    }
+
+    private static async Task<string?> ValidarMagicBytesAsync(IFormFile arquivo)
+    {
+        var peek = arquivo.OpenReadStream();
+        try
+        {
+            var buf = new byte[4];
+            var lidos = await peek.ReadAsync(buf.AsMemory(0, 4));
+            if (lidos < 4 || !buf.AsSpan().SequenceEqual(ZipMagic))
+                return "Arquivo não é um .xlsx válido (cabeçalho incorreto).";
+            return null;
+        }
+        finally
+        {
+            if (peek.CanSeek) peek.Position = 0;
+            else peek.Dispose();
+        }
+    }
+
+    private static bool UploadEstourou(IMemoryCache cache, string sam)
+    {
+        var chave = "upload:" + sam;
+        var agora = DateTime.UtcNow;
+        var janela = TimeSpan.FromHours(1);
+        if (!cache.TryGetValue(chave, out JanelaContador? j) || j is null
+            || agora - j.Inicio >= janela)
+            j = new JanelaContador { Inicio = agora, Contagem = 0 };
+
+        if (j.Contagem >= 5)
+            return true;
+
+        j.Contagem++;
+        cache.Set(chave, j, janela + TimeSpan.FromMinutes(5));
+        return false;
+    }
+
+    internal static async Task<IResult?> ValidarAntiforgery(IAntiforgery af, HttpContext ctx)
+    {
+        try { await af.ValidateRequestAsync(ctx); return null; }
+        catch (AntiforgeryValidationException)
+        { return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400); }
     }
 }

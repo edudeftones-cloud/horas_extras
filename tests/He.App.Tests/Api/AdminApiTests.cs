@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading.Tasks;
+using ClosedXML.Excel;
 using He.App.Data;
 using He.App.Domain;
 using He.App.Identity;
@@ -45,14 +46,17 @@ public class AdminApiTests
         Assert.Equal(200, (int)r.StatusCode);
         using var doc = Json(await r.Content.ReadAsStringAsync());
         var root = doc.RootElement;
-        var compId = root.GetProperty("competenciaId").GetInt32();
-        Assert.Equal(1, root.GetProperty("secoes").GetInt32());
-        Assert.Equal(2, root.GetProperty("lancamentos").GetInt32());
-        Assert.Empty(root.GetProperty("erros").EnumerateArray());
-        Assert.Empty(root.GetProperty("avisos").EnumerateArray());
+        Assert.Contains("EXTRAS", root.GetProperty("abasDetectadas").EnumerateArray()
+            .Select(a => a.GetString()));
+        var extras = root.GetProperty("extras");
+        var compId = extras.GetProperty("competenciaId").GetInt32();
+        Assert.Equal(1, extras.GetProperty("secoes").GetInt32());
+        Assert.Equal(2, extras.GetProperty("lancamentos").GetInt32());
+        Assert.Empty(extras.GetProperty("erros").EnumerateArray());
+        Assert.Empty(extras.GetProperty("avisos").EnumerateArray());
 
         // Órfão: vínculo cujo NormNome não lidera na nova ativa (mantido + reportado).
-        var orfaos = root.GetProperty("orfaos").EnumerateArray()
+        var orfaos = extras.GetProperty("orfaos").EnumerateArray()
             .Select(o => o.GetProperty("normNome").GetString()!).ToList();
         Assert.Contains(Texto.Norm("FULANA DE TAL SUMIU"), orfaos);
         Assert.DoesNotContain(Texto.Norm(Ger), orfaos);
@@ -427,7 +431,7 @@ public class AdminApiTests
         using var c = new Cliente(host.Factory);
         await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
 
-        // Só a aba EXTRAS (sem "GESTORES POR SEÇÃO") → falha estrutural.
+        // Só a aba EXTRAS (sem "GESTORES POR SEÇÃO") → não é reconhecida como Extras (falta GESTORES).
         var xlsx = new XlsxBuilder()
             .ComExtras(("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"))
             .Gerar().ToArray();
@@ -435,12 +439,187 @@ public class AdminApiTests
         var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", xlsx);
         Assert.Equal(400, (int)r.StatusCode);
         using var doc = Json(await r.Content.ReadAsStringAsync());
-        Assert.NotNull(doc.RootElement.GetProperty("erro").GetString());
-        Assert.NotEmpty(doc.RootElement.GetProperty("erros").EnumerateArray());
+        var erro = doc.RootElement.GetProperty("erro").GetString();
+        Assert.NotNull(erro);
+        Assert.Contains("Nenhuma aba reconhecida", erro);
 
         using var scope = host.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Empty(await db.Competencias.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Import_rejeita_arquivo_com_magic_bytes_invalidos()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var fakeXlsx = System.Text.Encoding.UTF8.GetBytes("isto não é um xlsx válido");
+        var r = await c.ImportarAsync("/api/admin/import", "Test", "2026-01-01", "2026-01-31", fakeXlsx);
+        Assert.Equal(400, (int)r.StatusCode);
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Contains("cabeçalho incorreto", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Import_rejeita_arquivo_muito_grande()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        // Criar arquivo com >50MB
+        var largeArray = new byte[50_000_001];
+        // Adicionar ZIP magic bytes no início para passar pela validação de magic bytes
+        largeArray[0] = 0x50;
+        largeArray[1] = 0x4B;
+        largeArray[2] = 0x03;
+        largeArray[3] = 0x04;
+
+        var r = await c.ImportarAsync("/api/admin/import", "Test", "2026-01-01", "2026-01-31", largeArray);
+        Assert.Equal(400, (int)r.StatusCode);
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Contains("50 MB", body);
+    }
+
+    [Fact]
+    public async Task Template_download_retorna_xlsx_com_4_abas()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        using var r = await c.GetAsync("/api/admin/template");
+        Assert.Equal(200, (int)r.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            r.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("template-horas-extras.xlsx",
+            r.Content.Headers.ContentDisposition?.FileName);
+
+        var bytes = await r.Content.ReadAsByteArrayAsync();
+        using var ms = new MemoryStream(bytes);
+        using var wb = new XLWorkbook(ms);
+
+        Assert.True(wb.TryGetWorksheet("GESTORES POR SEÇÃO", out var wsMapa));
+        Assert.True(wb.TryGetWorksheet("EXTRAS", out var wsExtras));
+        Assert.True(wb.TryGetWorksheet("FOLHA", out var wsFolha));
+        Assert.True(wb.TryGetWorksheet("DIVERGÊNCIAS", out var wsDiv));
+
+        // Each tab has header row + 1 example row
+        Assert.Contains("Seção", wsMapa.Cell(1, 1).GetFormattedString());
+        Assert.Contains("Chapa", wsExtras.Cell(1, 1).GetFormattedString());
+        Assert.Contains("Chapa", wsFolha.Cell(1, 1).GetFormattedString());
+        Assert.Contains("Chapa", wsDiv.Cell(1, 1).GetFormattedString());
+
+        // Example row exists (row 2 is not empty)
+        Assert.False(wsExtras.Row(2).IsEmpty());
+        Assert.False(wsFolha.Row(2).IsEmpty());
+        Assert.False(wsDiv.Row(2).IsEmpty());
+
+        // FOLHA tab has MESCOMP/ANOCOMP pre-filled with current month/year
+        var now = DateTime.Now;
+        var mesCompCol = -1;
+        var anoCompCol = -1;
+        foreach (var cell in wsFolha.Row(1).CellsUsed())
+        {
+            var n = Texto.Norm(cell.GetFormattedString());
+            if (n == "MESCOMP") mesCompCol = cell.Address.ColumnNumber;
+            if (n == "ANOCOMP") anoCompCol = cell.Address.ColumnNumber;
+        }
+        Assert.True(mesCompCol > 0, "MESCOMP header not found");
+        Assert.True(anoCompCol > 0, "ANOCOMP header not found");
+        Assert.Equal(now.Month, (int)wsFolha.Cell(2, mesCompCol).GetDouble());
+        Assert.Equal(now.Year, (int)wsFolha.Cell(2, anoCompCol).GetDouble());
+    }
+
+    [Fact]
+    public async Task Import_unificado_detecta_e_importa_extras_folha_e_divergencias()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var folhaCab = new[] { "CHAPA", "NOME", "DESC. EVENTO", "VALOR EVENTO TOTAL", "MESCOMP", "ANOCOMP" };
+        var divCab = new[] { "CHAPA", "NOME", "DATA", "EXTRA EXECUTADAS ACIMA 2H", "INTRAJORNADA", "INTERJORNADA" };
+
+        var xlsx = new XlsxBuilder()
+            .ComMapa(("SECAO ALFA", "SUP A", Ger, "DIR A"))
+            .ComExtras(
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"),
+                ("000002", "MARIA", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "21/08/2026", "2:00"))
+            .ComFolha(folhaCab, new object?[] { "000001", "JOAO", "HORA EXTRA 60%", 500.0, 9, 2026 })
+            .ComDivergencias(divCab, new object?[] { "000001", "JOAO", "20/08/2026", "02:30", "", "" })
+            .Gerar().ToArray();
+
+        var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", xlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+
+        // Verify unified response structure with all 3 types detected
+        var abas = root.GetProperty("abasDetectadas").EnumerateArray()
+            .Select(a => a.GetString()).ToList();
+        Assert.Contains("EXTRAS", abas);
+        Assert.Contains("FOLHA", abas);
+        Assert.Contains("DIVERGÊNCIAS", abas);
+        Assert.Equal(3, abas.Count);
+
+        // Verify each import result object exists
+        Assert.Equal(JsonValueKind.Object, root.GetProperty("extras").ValueKind);
+        Assert.Equal(JsonValueKind.Object, root.GetProperty("folha").ValueKind);
+        Assert.Equal(JsonValueKind.Object, root.GetProperty("divergencias").ValueKind);
+
+        // Verify extras succeeded with correct data
+        var extras = root.GetProperty("extras");
+        Assert.True(extras.GetProperty("sucesso").GetBoolean());
+        Assert.Equal(1, extras.GetProperty("secoes").GetInt32());
+        Assert.Equal(2, extras.GetProperty("lancamentos").GetInt32());
+    }
+
+    [Fact]
+    public async Task Import_so_folha_nao_exige_campos_de_competencia()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var folhaCab = new[] { "CHAPA", "NOME", "DESC. EVENTO", "VALOR EVENTO TOTAL", "MESCOMP", "ANOCOMP" };
+        var xlsx = new XlsxBuilder()
+            .ComFolha(folhaCab, new object?[] { "000001", "JOAO", "HORA EXTRA 60%", 500.0, 9, 2026 })
+            .Gerar().ToArray();
+
+        // UploadAsync sem nome/inicio/fim
+        var r = await c.UploadAsync("/api/admin/import", xlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("extras").ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, root.GetProperty("folha").ValueKind);
+        Assert.True(root.GetProperty("folha").GetProperty("sucesso").GetBoolean());
+        Assert.Contains("FOLHA", root.GetProperty("abasDetectadas").EnumerateArray()
+            .Select(a => a.GetString()));
+    }
+
+    [Fact]
+    public async Task Import_sem_abas_reconhecidas_retorna_400()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        // Planilha com colunas genéricas que nenhum importador reconhece
+        var xlsx = new XlsxBuilder()
+            .ComFolha(new[] { "COL1", "COL2" }, new object?[] { "x", "y" })
+            .Gerar().ToArray();
+
+        var r = await c.UploadAsync("/api/admin/import", xlsx);
+        Assert.Equal(400, (int)r.StatusCode);
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Contains("Nenhuma aba reconhecida", body);
     }
 
     // ----- helpers ---------------------------------------------------------
@@ -587,14 +766,36 @@ public class AdminApiTests
             return r;
         }
 
-        public async Task<HttpResponseMessage> ImportarAsync(string url, string nome, string inicio, string fim, byte[] arquivo)
+        public async Task<HttpResponseMessage> ImportarAsync(string url, string nome, string inicio, string fim, byte[] arquivo, string contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         {
             await GarantirXsrfAsync();
             using var form = new MultipartFormDataContent();
             form.Add(new StringContent(nome), "nome");
             form.Add(new StringContent(inicio), "inicio");
             form.Add(new StringContent(fim), "fim");
-            form.Add(new ByteArrayContent(arquivo), "arquivo", "he.xlsx");
+            var fileContent = new ByteArrayContent(arquivo);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+            form.Add(fileContent, "arquivo", "he.xlsx");
+            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+            Anexar(req);
+            req.Headers.Add("X-XSRF-TOKEN", _xsrf!);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            return r;
+        }
+
+        public async Task<HttpResponseMessage> UploadAsync(string url, byte[] arquivo,
+            string? nome = null, string? inicio = null, string? fim = null,
+            string contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        {
+            await GarantirXsrfAsync();
+            using var form = new MultipartFormDataContent();
+            if (nome is not null) form.Add(new StringContent(nome), "nome");
+            if (inicio is not null) form.Add(new StringContent(inicio), "inicio");
+            if (fim is not null) form.Add(new StringContent(fim), "fim");
+            var fileContent = new ByteArrayContent(arquivo);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+            form.Add(fileContent, "arquivo", "he.xlsx");
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
             Anexar(req);
             req.Headers.Add("X-XSRF-TOKEN", _xsrf!);

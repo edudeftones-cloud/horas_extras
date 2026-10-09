@@ -10,7 +10,6 @@
   const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
     + '-' + String(d.getDate()).padStart(2, '0');
 
-  // Mês de competência → gera o nome e sugere o período (20 do mês anterior a 19 do mês).
   $('mes').addEventListener('change', () => {
     const mes = $('mes').value;
     if (!mes) return;
@@ -19,6 +18,9 @@
     if (!$('inicio').value) $('inicio').value = iso(new Date(ano, m - 2, 20));
     if (!$('fim').value) $('fim').value = iso(new Date(ano, m - 1, 19));
   });
+
+  const fmtNum = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const fmtBRL = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   function itemRotulo(x) {
     if (typeof x === 'string') return x;
@@ -36,10 +38,12 @@
       + '</ul>';
   }
 
-  function renderRes(r) {
+  function renderExtrasCard(r) {
+    if (!r) return '';
     const nOrf = (r.orfaos || []).length;
     const orfLabel = nOrf + (nOrf === 1 ? ' órfão' : ' órfãos');
-    res.innerHTML =
+    return '<div class="card">' +
+      '<h4>Extras</h4>' +
       '<div class="sgrid">' +
         '<div class="stat good"><div class="lbl">Seções</div><div class="val">' + (r.secoes || 0).toLocaleString('pt-BR') + '</div></div>' +
         '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
@@ -51,16 +55,84 @@
         '<div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div>' +
       '</div>' +
       '<div class="bgrid">' +
-        '<div class="blist"><h4>Órfãos <span class="tag">' + orfLabel + '</span></h4>' +
-          '<div class="off">Vínculos de AD cuja liderança não existe na nova competência (mantidos, sem vínculo).</div>' +
-          itens(r.orfaos) + '</div>' +
+        '<div class="blist"><h4>Órfãos <span class="tag">' + orfLabel + '</span></h4>' + itens(r.orfaos) + '</div>' +
         '<div class="blist"><h4>Resultado</h4><div class="off">Competência importada com ' +
           (r.secoes || 0).toLocaleString('pt-BR') + ' seções e ' + (r.lancamentos || 0).toLocaleString('pt-BR') +
-          ' lançamentos. Confira o <a class="link" href="relatorio.html">relatório de acessos</a>.</div></div>' +
+          ' lançamentos.</div></div>' +
+      '</div></div>';
+  }
+
+  function renderFolhaCard(r) {
+    if (!r) return '';
+    return '<div class="card">' +
+      '<h4>Folha — ' + esc(r.competencia || '') + '</h4>' +
+      '<div class="sgrid">' +
+        '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Colaboradores</div><div class="val">' + (r.colaboradores || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Horas</div><div class="val">' + fmtNum(r.horas) + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Valor</div><div class="val">' + fmtBRL(r.valor) + '</div></div>' +
+      '</div>' +
+      ((r.avisos || []).length ? '<div class="bgrid"><div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div></div>' : '') +
       '</div>';
+  }
+
+  function renderDivCard(r) {
+    if (!r) return '';
+    return '<div class="card">' +
+      '<h4>Divergências — ' + esc(r.competencia || '') + '</h4>' +
+      '<div class="sgrid">' +
+        '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat good"><div class="lbl">Colaboradores</div><div class="val">' + (r.colaboradores || 0).toLocaleString('pt-BR') + '</div></div>' +
+        '<div class="stat' + ((r.erros || []).length ? ' bad' : '') + '"><div class="lbl">Erros</div><div class="val">' + (r.erros || []).length.toLocaleString('pt-BR') + '</div></div>' +
+      '</div>' +
+      ((r.erros || []).length ? '<div class="bgrid"><div class="blist"><h4>Erros</h4>' + itens(r.erros, 'bad') + '</div></div>' : '') +
+      ((r.avisos || []).length ? '<div class="bgrid"><div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div></div>' : '') +
+      '</div>';
+  }
+
+  function renderRes(r) {
+    var html = '<h3>Resultado da importação</h3>';
+    html += '<div class="off" style="margin-bottom:var(--sp-3)">Abas detectadas: <b>' + (r.abasDetectadas || []).join(', ') + '</b></div>';
+    html += renderExtrasCard(r.extras);
+    html += renderFolhaCard(r.folha);
+    html += renderDivCard(r.divergencias);
+    res.innerHTML = html;
     res.hidden = false;
     res.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  frm.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    aviso(erro, '', '');
+    const arq = $('arquivo').files[0];
+    if (!arq) { aviso(erro, 'Anexe o arquivo .xlsx.', 'err'); return; }
+    if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
+
+    btn.disabled = true; btn.textContent = 'Importando…';
+    const fd = new FormData();
+    fd.append('arquivo', arq);
+    const nome = ($('nome').value || '').trim();
+    const inicio = $('inicio').value;
+    const fim = $('fim').value;
+    if (nome) fd.append('nome', nome);
+    if (inicio) fd.append('inicio', inicio);
+    if (fim) fd.append('fim', fim);
+
+    try {
+      const r = await api('/api/admin/import', { method: 'POST', body: fd });
+      renderRes(r);
+      toast('Importação concluída.', 'ok');
+      await carregarCompetencias();
+      await carregarFolha();
+      await carregarDiv();
+    } catch (e) {
+      aviso(erro, msgDe(e) || 'Falha na importação. Verifique a estrutura da planilha e tente novamente.', 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Importar';
+    }
+  });
+
+  /* ---------- Tabelas (mantidas) ---------- */
 
   async function carregarCompetencias() {
     try {
@@ -93,59 +165,6 @@
     }
   });
 
-  frm.addEventListener('submit', async ev => {
-    ev.preventDefault();
-    aviso(erro, '', '');
-    const mes = $('mes').value;
-    const nome = $('nome').value.trim() || nomeDaMes(mes);
-    const inicio = $('inicio').value, fim = $('fim').value;
-    const arq = $('arquivo').files[0];
-    if (!mes || !nome || !inicio || !fim || !arq) {
-      aviso(erro, 'Informe o mês de competência, o período (início/fim) e anexe o arquivo .xlsx.', 'err');
-      return;
-    }
-    if (fim < inicio) { aviso(erro, 'O fim do período não pode ser anterior ao início.', 'err'); return; }
-    if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
-
-    btn.disabled = true; btn.textContent = 'Importando…';
-    const fd = new FormData();
-    fd.append('arquivo', arq);
-    fd.append('nome', nome);
-    fd.append('inicio', inicio);
-    fd.append('fim', fim);
-    try {
-      const r = await api('/api/admin/import', { method: 'POST', body: fd });
-      renderRes(r);
-      toast('Importação concluída com sucesso.', 'ok');
-      await carregarCompetencias();
-    } catch (e) {
-      aviso(erro, msgDe(e) || 'Falha na importação. Verifique a estrutura da planilha e tente novamente.', 'err');
-    } finally {
-      btn.disabled = false; btn.textContent = 'Importar';
-    }
-  });
-
-  /* ---------- Folha (Evolução Mensal) ---------- */
-  const frmFolha = $('frmFolha'), btnFolha = $('btnFolha'), folhaRes = $('folhaRes');
-  const fmtNum = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-  const fmtBRL = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-  function renderFolhaRes(r) {
-    folhaRes.innerHTML =
-      '<div class="sgrid">' +
-        '<div class="stat good"><div class="lbl">Competência</div><div class="val">' + esc(r.competencia) + '</div></div>' +
-        '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
-        '<div class="stat good"><div class="lbl">Colaboradores</div><div class="val">' + (r.colaboradores || 0).toLocaleString('pt-BR') + '</div></div>' +
-        '<div class="stat' + ((r.avisos || []).length ? ' warn' : '') + '"><div class="lbl">Avisos</div><div class="val">' + (r.avisos || []).length.toLocaleString('pt-BR') + '</div></div>' +
-      '</div>' +
-      '<div class="bgrid">' +
-        '<div class="blist"><h4>Resumo</h4><div class="off">Horas: <b>' + fmtNum(r.horas) + '</b> · Valor: <b>' + fmtBRL(r.valor) + '</b>. Veja a aba <a class="link" href="../painel.html?aba=p4">Evolução Mensal</a>.</div></div>' +
-        '<div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div>' +
-      '</div>';
-    folhaRes.hidden = false;
-    folhaRes.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
   async function carregarFolha() {
     try {
       const lista = await api('/api/admin/folha/competencias');
@@ -163,7 +182,7 @@
   $('folhaTb').addEventListener('click', async e => {
     const b = e.target.closest('button[data-excluir-folha]');
     if (!b) return;
-    if (!confirm('Excluir a folha da competência "' + b.dataset.nome + '"?\n\nOs lançamentos da folha serão removidos.')) return;
+    if (!confirm('Excluir a folha da competência "' + b.dataset.nome + '"?')) return;
     b.disabled = true;
     try {
       await api('/api/admin/folha/competencias/' + encodeURIComponent(b.dataset.excluirFolha), { method: 'DELETE' });
@@ -174,50 +193,6 @@
       b.disabled = false;
     }
   });
-
-  frmFolha.addEventListener('submit', async ev => {
-    ev.preventDefault();
-    aviso(erro, '', '');
-    const comp = $('folhaComp').value.trim();
-    const arq = $('folhaArquivo').files[0];
-    if (!arq) { aviso(erro, 'Anexe o arquivo .xlsx da folha.', 'err'); return; }
-    if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
-    if (comp && !/^\d{1,2}\/\d{4}$/.test(comp)) { aviso(erro, 'A competência deve estar no formato MM/AAAA.', 'err'); return; }
-
-    btnFolha.disabled = true; btnFolha.textContent = 'Importando…';
-    const fd = new FormData();
-    fd.append('arquivo', arq);
-    if (comp) fd.append('competencia', comp);
-    try {
-      const r = await api('/api/admin/folha/import', { method: 'POST', body: fd });
-      renderFolhaRes(r);
-      toast('Folha importada com sucesso.', 'ok');
-      await carregarFolha();
-    } catch (e) {
-      aviso(erro, msgDe(e) || 'Falha na importação da folha. Verifique a estrutura da planilha.', 'err');
-    } finally {
-      btnFolha.disabled = false; btnFolha.textContent = 'Importar folha';
-    }
-  });
-
-  /* ---------- Divergências ---------- */
-  const frmDiv = $('frmDiv'), btnDiv = $('btnDiv'), divRes = $('divRes');
-
-  function renderDivRes(r) {
-    divRes.innerHTML =
-      '<div class="sgrid">' +
-        '<div class="stat good"><div class="lbl">Competência</div><div class="val">' + esc(r.competencia) + '</div></div>' +
-        '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
-        '<div class="stat good"><div class="lbl">Colaboradores</div><div class="val">' + (r.colaboradores || 0).toLocaleString('pt-BR') + '</div></div>' +
-        '<div class="stat' + ((r.avisos || []).length ? ' warn' : '') + '"><div class="lbl">Avisos</div><div class="val">' + (r.avisos || []).length.toLocaleString('pt-BR') + '</div></div>' +
-      '</div>' +
-      '<div class="bgrid">' +
-        '<div class="blist"><h4>Resultado</h4><div class="off">Divergências importadas. Veja a aba <a class="link" href="../painel.html?aba=p5">Divergências</a>.</div></div>' +
-        '<div class="blist"><h4>Avisos</h4>' + itens(r.avisos, 'warn') + '</div>' +
-      '</div>';
-    divRes.hidden = false;
-    divRes.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
 
   async function carregarDiv() {
     try {
@@ -245,28 +220,6 @@
     } catch (err) {
       aviso(erro, msgDe(err) || 'Não foi possível excluir.', 'err');
       b.disabled = false;
-    }
-  });
-
-  frmDiv.addEventListener('submit', async ev => {
-    ev.preventDefault();
-    aviso(erro, '', '');
-    const arq = $('divArquivo').files[0];
-    if (!arq) { aviso(erro, 'Anexe o arquivo .xlsx de divergências.', 'err'); return; }
-    if (!/\.xlsx$/i.test(arq.name)) { aviso(erro, 'O arquivo deve ter extensão .xlsx.', 'err'); return; }
-
-    btnDiv.disabled = true; btnDiv.textContent = 'Importando…';
-    const fd = new FormData();
-    fd.append('arquivo', arq);
-    try {
-      const r = await api('/api/admin/divergencias/import', { method: 'POST', body: fd });
-      renderDivRes(r);
-      toast('Divergências importadas com sucesso.', 'ok');
-      await carregarDiv();
-    } catch (e) {
-      aviso(erro, msgDe(e) || 'Falha na importação de divergências.', 'err');
-    } finally {
-      btnDiv.disabled = false; btnDiv.textContent = 'Importar divergências';
     }
   });
 

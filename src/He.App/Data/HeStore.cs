@@ -8,6 +8,7 @@ public sealed class HeStore(AppDbContext db)
     public Task<Competencia?> AtivaAsync() => db.Competencias.FirstOrDefaultAsync(c => c.Ativa);
     public async Task<List<Competencia>> ListarAsync() => await db.Competencias.OrderByDescending(c => c.PeriodoInicio).ToListAsync();
     public Task<Competencia?> PorIdAsync(int id) => db.Competencias.FindAsync(id).AsTask();
+    public Task<Competencia?> ResolverAsync(int? id) => id is null ? AtivaAsync() : PorIdAsync(id.Value);
     public IQueryable<Secao> SecoesDa(int cid) => db.Secoes.Where(s => s.CompetenciaId == cid);
     public IQueryable<Lancamento> LancamentosDa(int cid) => db.Lancamentos.Where(l => l.CompetenciaId == cid);
     public Task<Vinculo?> PorSidAsync(string sid) => db.Vinculos.FirstOrDefaultAsync(v => v.ObjectSid == sid);

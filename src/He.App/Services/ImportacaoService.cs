@@ -1,5 +1,6 @@
 using He.App.Data;
 using He.App.Domain;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Services;
 
@@ -24,7 +25,7 @@ public sealed class ImportacaoResultadoDto
 
 /// Orquestra importação de planilha + relink de vínculos por NormNome + órfãos.
 /// O commit acontece num único `SaveChanges` (transação) do store.
-public sealed class ImportacaoService(HeStore store)
+public sealed class ImportacaoService(HeStore store, ILogger<ImportacaoService> logger)
 {
     public async Task<ImportacaoResultadoDto> ImportarAsync(Stream arquivo, string nome,
         DateOnly inicio, DateOnly fim, string usuario)
@@ -34,10 +35,11 @@ public sealed class ImportacaoService(HeStore store)
         ImportResult importado;
         try
         {
-            importado = PlanilhaImportador.Importar(arquivo, nome, inicio, fim);
+            importado = PlanilhaImportador.Importar(arquivo, nome, inicio, fim, logger);
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(ex, "Importação falhou ao parsear planilha: {NomeCompetencia}", nome);
             res.Sucesso = false;
             res.Erro = "Arquivo inválido ou corrompido.";
             return res;
@@ -75,8 +77,9 @@ public sealed class ImportacaoService(HeStore store)
         {
             await store.SubstituirCompetenciaAsync(importado.Dados, usuario);
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(ex, "Importação falhou ao gravar competência: {NomeCompetencia}", nome);
             res.Sucesso = false;
             res.Erro = "Não foi possível gravar a competência (dados inconsistentes).";
             return res;

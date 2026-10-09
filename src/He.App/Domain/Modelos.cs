@@ -107,3 +107,12 @@ public sealed class AuditoriaAdmin
     public string Acao { get; set; } = "";
     public string Detalhe { get; set; } = "";
 }
+
+public enum DivergenciaTipo
+{
+    ExtraAcima2h = 0,
+    Intrajornada = 1,
+    Dias7SemFolga = 2,
+    Interjornada = 3,
+    BatidasIncluidas = 4
+}

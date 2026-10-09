@@ -20,16 +20,9 @@ public static class AuthEndpoints
             .AllowAnonymous();
 
         app.MapPost("/api/login", async (LoginDto d, ILdapLogin ldap, HeStore store, IMemoryCache cache,
-                IConfiguration cfg, HttpContext ctx, IAntiforgery af, ILoggerFactory lf) =>
+                IConfiguration cfg, HttpContext ctx, IAntiforgery af, ILoggerFactory lf, IWebHostEnvironment env) =>
             {
-                try
-                {
-                    await af.ValidateRequestAsync(ctx);
-                }
-                catch (AntiforgeryValidationException)
-                {
-                    return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-                }
+                if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
 
                 // Lockout normalizado por usuário (SamDe, impede bypass CHS\edu vs edu) + IP.
                 if (string.IsNullOrWhiteSpace(d?.Usuario) || string.IsNullOrEmpty(d.Senha))
@@ -49,9 +42,9 @@ public static class AuthEndpoints
                 catch (Exception ex)
                 {
                     // Infraestrutura (DC/timeout/TLS) — nunca 401 e NÃO incrementa o lockout.
-                    // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true (homologação).
+                    // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true EM DEVELOPMENT.
                     lf.CreateLogger("AuthEndpoints").LogError(ex, "Falha de infraestrutura no /api/login");
-                    var detalhe = cfg.GetValue("Diagnostico:ExporErros", false)
+                    var detalhe = env.IsDevelopment() && cfg.GetValue("Diagnostico:ExporErros", false)
                         ? ex.ToString()
                         : null;
                     return Results.Json(new { erro = "Serviço indisponível.", detalhe }, statusCode: 503);
@@ -89,14 +82,7 @@ public static class AuthEndpoints
 
         app.MapPost("/api/logout", async (HttpContext ctx, IAntiforgery af) =>
             {
-                try
-                {
-                    await af.ValidateRequestAsync(ctx);
-                }
-                catch (AntiforgeryValidationException)
-                {
-                    return Results.Json(new { erro = "Token antiforgery ausente ou inválido." }, statusCode: 400);
-                }
+                if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
 
                 await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 return Results.NoContent();

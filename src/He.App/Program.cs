@@ -104,6 +104,8 @@ builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddHostedService<BackupAgendado>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+    o.MultipartBodyLengthLimit = 52_428_800);
 
 // Saúde: "live" só o processo; "ready" inclui banco e alcançabilidade do LDAPS.
 builder.Services.AddHealthChecks()
@@ -129,6 +131,13 @@ if (proxyIp is not null || proxyNet is not null)
 }
 
 var app = builder.Build();
+
+// Aviso: ExporErros deve estar desabilitado em produção.
+if (!app.Environment.IsDevelopment()
+    && app.Configuration.GetValue("Diagnostico:ExporErros", false))
+{
+    app.Logger.LogWarning("Diagnostico:ExporErros está ativo fora de Development — flag será ignorado em runtime.");
+}
 
 // Headers de segurança. CSP estrita: scripts/estilos são arquivos externos (sem inline),
 // então não é preciso 'unsafe-inline'. HSTS só fora de Development (deploy atrás de TLS).
