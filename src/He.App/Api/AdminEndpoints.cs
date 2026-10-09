@@ -147,9 +147,73 @@ public static class AdminEndpoints
             wsDiv.Cell(2, 18).Value = 4;
             wsDiv.Row(2).Style.Font.FontColor = XLColor.Gray;
 
-            // Auto-width em todas as abas
+            // Aba 5: GUIA
+            var wsGuia = wb.AddWorksheet("GUIA");
+            wsGuia.Cell(1, 1).Value = "GUIA DE PREENCHIMENTO DA PLANILHA";
+            wsGuia.Cell(1, 1).Style.Font.Bold = true;
+            wsGuia.Cell(1, 1).Style.Font.FontSize = 14;
+
+            wsGuia.Cell(3, 1).Value = "Esta planilha tem 4 abas de dados. Preencha as que precisar e importe no painel.";
+            wsGuia.Cell(3, 1).Style.Font.Bold = true;
+
+            var r = 5;
+            wsGuia.Cell(r, 1).Value = "ABA 1: GESTORES POR SEÇÃO";
+            wsGuia.Cell(r, 1).Style.Font.Bold = true;
+            wsGuia.Cell(r, 1).Style.Font.FontColor = XLColor.DarkCyan;
+            wsGuia.Cell(r + 1, 1).Value = "Define a hierarquia: qual supervisor, gerência e diretoria cada seção pertence.";
+            wsGuia.Cell(r + 2, 1).Value = "Colunas: Seção | Supervisor | Gerência | Diretoria";
+            wsGuia.Cell(r + 3, 1).Value = "⚠ O nome da seção deve ser IDÊNTICO ao que aparece nas abas EXTRAS e DIVERGÊNCIAS.";
+            wsGuia.Cell(r + 3, 1).Style.Font.FontColor = XLColor.DarkGoldenrod;
+
+            r = 10;
+            wsGuia.Cell(r, 1).Value = "ABA 2: EXTRAS";
+            wsGuia.Cell(r, 1).Style.Font.Bold = true;
+            wsGuia.Cell(r, 1).Style.Font.FontColor = XLColor.DarkCyan;
+            wsGuia.Cell(r + 1, 1).Value = "Lançamentos de horas extras por colaborador e por dia. Alimenta os rankings e KPIs.";
+            wsGuia.Cell(r + 2, 1).Value = "Colunas: Chapa | Nome | Função | Seção | Supervisor | Gerência | Diretoria | Data | Duração";
+            wsGuia.Cell(r + 3, 1).Value = "Data no formato DD/MM/AAAA. Duração no formato H:MM (ex: 1:30).";
+            wsGuia.Cell(r + 4, 1).Value = "⚠ Se esta aba estiver preenchida, informe Mês de competência, Início e Fim na tela de importação.";
+            wsGuia.Cell(r + 4, 1).Style.Font.FontColor = XLColor.DarkGoldenrod;
+
+            r = 16;
+            wsGuia.Cell(r, 1).Value = "ABA 3: FOLHA";
+            wsGuia.Cell(r, 1).Style.Font.Bold = true;
+            wsGuia.Cell(r, 1).Style.Font.FontColor = XLColor.DarkCyan;
+            wsGuia.Cell(r + 1, 1).Value = "Dados da folha de pagamento de horas extras. Alimenta a aba Evolução Mensal.";
+            wsGuia.Cell(r + 2, 1).Value = "Colunas: Chapa | Nome | Função | Seção | Desc. Evento | Ref. Evento (Horas) | Valor Evento Total | MESCOMP | ANOCOMP";
+            wsGuia.Cell(r + 3, 1).Value = "Ref. Evento em horas (número). Valor em reais (número). MESCOMP 1-12. ANOCOMP com 4 dígitos.";
+
+            r = 21;
+            wsGuia.Cell(r, 1).Value = "ABA 4: DIVERGÊNCIAS";
+            wsGuia.Cell(r, 1).Style.Font.Bold = true;
+            wsGuia.Cell(r, 1).Style.Font.FontColor = XLColor.DarkCyan;
+            wsGuia.Cell(r + 1, 1).Value = "Registros de divergências de jornada. Alimenta a aba Divergências com indicadores de risco.";
+            wsGuia.Cell(r + 2, 1).Value = "Colunas: Chapa | Nome | Seção | Função | Horário | Período | Data | Dia_Semana | Batida1-4 | HTrab | Extra Acima 2h | Intrajornada | Interjornada | 7 Dias Sem Folga | Batidas Incluídas";
+            wsGuia.Cell(r + 3, 1).Value = "Nas colunas de divergência, qualquer valor não-vazio conta como 1 ocorrência.";
+
+            r = 26;
+            wsGuia.Cell(r, 1).Value = "COMO IMPORTAR";
+            wsGuia.Cell(r, 1).Style.Font.Bold = true;
+            wsGuia.Cell(r, 1).Style.Font.FontSize = 12;
+            wsGuia.Cell(r + 1, 1).Value = "1. Acesse a área administrativa do painel → Importar";
+            wsGuia.Cell(r + 2, 1).Value = "2. Selecione o mês de competência (obrigatório se tiver aba EXTRAS)";
+            wsGuia.Cell(r + 3, 1).Value = "3. Escolha este arquivo .xlsx e clique em Importar";
+            wsGuia.Cell(r + 4, 1).Value = "4. Confira o resultado: abas detectadas, erros, avisos e órfãos";
+            wsGuia.Cell(r + 5, 1).Value = "5. Volte ao painel principal e verifique os dados";
+
+            r = 33;
+            wsGuia.Cell(r, 1).Value = "DICA: USE IA PARA PREENCHER";
+            wsGuia.Cell(r, 1).Style.Font.Bold = true;
+            wsGuia.Cell(r, 1).Style.Font.FontSize = 12;
+            wsGuia.Cell(r + 1, 1).Value = "Cole o prompt abaixo em uma IA (Claude, ChatGPT, Copilot) junto com seu relatório do sistema de ponto:";
+            wsGuia.Cell(r + 2, 1).Style.Font.FontColor = XLColor.Gray;
+            wsGuia.Cell(r + 2, 1).Value = "\"Tenho um relatório de horas extras em anexo. Transforme no formato: Chapa | Nome | Função | Seção | Supervisor | Gerência | Diretoria | Data (DD/MM/AAAA) | Duração (H:MM). Gere como tabela para colar no Excel.\"";
+
+            wsGuia.Column(1).Width = 120;
+
+            // Auto-width em todas as abas (exceto GUIA que tem largura fixa)
             foreach (var ws in wb.Worksheets)
-                ws.Columns().AdjustToContents();
+                if (ws.Name != "GUIA") ws.Columns().AdjustToContents();
 
             using var ms = new MemoryStream();
             wb.SaveAs(ms);

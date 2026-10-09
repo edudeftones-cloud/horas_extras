@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guia da Planilha · Horas Extras (Admin)</title>
+<meta name="theme-color" content="#EEF3F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C2026" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../img/favicon.png">
+<link rel="preload" href="../fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../painel.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<header>
+  <div class="hd-top">
+    <div class="hd-brand">
+      <img class="hd-logo" src="../img/chs-agir-branca.png" alt="CHS e AGIR" width="181" height="64" decoding="async" fetchpriority="high">
+      <div class="hd-titles">
+        <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
+        <h1>Guia da Planilha</h1>
+        <div class="hd-period">Como preencher a planilha, usar IA para agilizar e importar os dados no painel.</div>
+      </div>
+    </div>
+    <div class="hd-user"><div id="me"></div></div>
+  </div>
+  <nav class="adm-nav" aria-label="Administração">
+    <a data-pag="index" href="index.html">Visão geral</a>
+    <a data-pag="import" href="import.html">Importar</a>
+    <a data-pag="gestores" href="gestores.html">Gestores</a>
+    <a data-pag="relatorio" href="relatorio.html">Relatório</a>
+    <a data-pag="guia" class="on" aria-current="page" href="guia.html">Guia</a>
+    <a class="right" href="../painel.html">← Voltar ao painel</a>
+  </nav>
+</header>
+
+<main id="conteudo" tabindex="-1">
+
+  <div class="guia-flow">
+    <div class="guia-flow-step"><strong>1.</strong> Baixar template</div>
+    <span class="guia-flow-arrow">→</span>
+    <div class="guia-flow-step"><strong>2.</strong> Preencher abas</div>
+    <span class="guia-flow-arrow">→</span>
+    <div class="guia-flow-step"><strong>3.</strong> Importar no painel</div>
+    <span class="guia-flow-arrow">→</span>
+    <div class="guia-flow-step"><strong>4.</strong> Conferir resultado</div>
+  </div>
+
+  <!-- SEÇÃO 1: VISÃO GERAL -->
+  <section class="card">
+    <h2>Visão geral da planilha</h2>
+    <p>A planilha <code>template-horas-extras.xlsx</code> tem <strong>4 abas de dados</strong> + 1 aba de instruções. Você pode importar qualquer combinação delas — não precisa preencher todas de uma vez.</p>
+    <p><a class="link" href="/api/admin/template" download>Baixar template →</a></p>
+
+    <div class="guia-tabs" id="tabGroup">
+      <button class="guia-tab active" data-tab="gestores">Gestores por Seção</button>
+      <button class="guia-tab" data-tab="extras">Extras</button>
+      <button class="guia-tab" data-tab="folha">Folha</button>
+      <button class="guia-tab" data-tab="divergencias">Divergências</button>
+    </div>
+
+    <!-- GESTORES -->
+    <div class="guia-panel active" id="p-gestores">
+      <h3>Aba: GESTORES POR SEÇÃO <span class="st teal">Mapeamento</span></h3>
+      <p>Define a hierarquia organizacional: qual supervisor, gerência e diretoria cada seção pertence. Sem essa aba, o painel não sabe agrupar os dados por gerência/diretoria.</p>
+      <div class="scrollx">
+        <table class="adm-table">
+          <thead><tr><th>Coluna</th><th>O que preencher</th><th>Exemplo</th></tr></thead>
+          <tbody>
+            <tr><td><b>Seção</b></td><td>Nome exato da seção (como vem no sistema de ponto)</td><td><code>SEALM - SERV. ALMOXARIFADO</code></td></tr>
+            <tr><td><b>Supervisor</b></td><td>Nome completo do supervisor responsável</td><td><code>MARCELLA YANA CUNHA CASAS</code></td></tr>
+            <tr><td><b>Gerência</b></td><td>Nome completo do gerente</td><td><code>JULIANE MACHADO KILIAN SANTOS</code></td></tr>
+            <tr><td><b>Diretoria</b></td><td>Nome completo do diretor</td><td><code>LOURDES SOANE GUIMARAES ALVES</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="guia-note info">
+        <strong>Importante:</strong> O nome da seção deve ser <em>idêntico</em> ao que aparece nas abas EXTRAS e DIVERGÊNCIAS. Qualquer diferença (espaço, acento, abreviação) faz o painel não conseguir vincular o gestor.
+      </div>
+    </div>
+
+    <!-- EXTRAS -->
+    <div class="guia-panel" id="p-extras">
+      <h3>Aba: EXTRAS <span class="st ok">Dados principais</span></h3>
+      <p>Lançamentos de horas extras por colaborador e por dia. Esta é a aba central do painel — alimenta os rankings, KPIs e toda a visão geral.</p>
+      <div class="scrollx">
+        <table class="adm-table">
+          <thead><tr><th>Coluna</th><th>O que preencher</th><th>Exemplo</th></tr></thead>
+          <tbody>
+            <tr><td><b>Chapa</b></td><td>Código do colaborador (numérico)</td><td><code>000001</code></td></tr>
+            <tr><td><b>Nome</b></td><td>Nome completo</td><td><code>JOSE DA SILVA SANTOS</code></td></tr>
+            <tr><td><b>Função</b></td><td>Cargo/função</td><td><code>ENFERMEIRO(A)</code></td></tr>
+            <tr><td><b>Seção</b></td><td>Seção do colaborador</td><td><code>SEENF - SERV. ENFERMAGEM UTI</code></td></tr>
+            <tr><td><b>Supervisor</b></td><td>Nome do supervisor</td><td><code>MARCELLA YANA CUNHA CASAS</code></td></tr>
+            <tr><td><b>Gerência</b></td><td>Nome do gerente</td><td><code>JULIANE MACHADO KILIAN SANTOS</code></td></tr>
+            <tr><td><b>Diretoria</b></td><td>Nome do diretor</td><td><code>LOURDES SOANE GUIMARAES ALVES</code></td></tr>
+            <tr><td><b>Data</b></td><td>Data do lançamento (DD/MM/AAAA)</td><td><code>20/09/2026</code></td></tr>
+            <tr><td><b>Duração</b></td><td>Horas extras no formato H:MM</td><td><code>1:30</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="guia-note warn">
+        <strong>Atenção:</strong> Se a aba EXTRAS estiver preenchida, os campos <em>Mês de competência</em>, <em>Início</em> e <em>Fim do período</em> são obrigatórios na tela de importação.
+      </div>
+    </div>
+
+    <!-- FOLHA -->
+    <div class="guia-panel" id="p-folha">
+      <h3>Aba: FOLHA <span class="st warn-st">Evolução mensal</span></h3>
+      <p>Dados da folha de pagamento relativos a horas extras. Alimenta a aba "Evolução Mensal" do painel, permitindo comparar custos entre competências.</p>
+      <div class="scrollx">
+        <table class="adm-table">
+          <thead><tr><th>Coluna</th><th>O que preencher</th><th>Exemplo</th></tr></thead>
+          <tbody>
+            <tr><td><b>Chapa</b></td><td>Código do colaborador</td><td><code>000001</code></td></tr>
+            <tr><td><b>Nome</b></td><td>Nome completo</td><td><code>JOSE DA SILVA SANTOS</code></td></tr>
+            <tr><td><b>Função</b></td><td>Cargo/função</td><td><code>ENFERMEIRO(A)</code></td></tr>
+            <tr><td><b>Seção</b></td><td>Seção do colaborador</td><td><code>SEÇÃO</code></td></tr>
+            <tr><td><b>Desc. Evento</b></td><td>Descrição do evento da folha</td><td><code>HORA EXTRA 60%</code></td></tr>
+            <tr><td><b>Ref. Evento (Horas)</b></td><td>Quantidade de horas (número)</td><td><code>10</code></td></tr>
+            <tr><td><b>Valor Evento Total</b></td><td>Valor em R$ (número)</td><td><code>500.00</code></td></tr>
+            <tr><td><b>MESCOMP</b></td><td>Mês da competência (1-12)</td><td><code>10</code></td></tr>
+            <tr><td><b>ANOCOMP</b></td><td>Ano da competência</td><td><code>2026</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- DIVERGÊNCIAS -->
+    <div class="guia-panel" id="p-divergencias">
+      <h3>Aba: DIVERGÊNCIAS <span class="st err">Conformidade CLT</span></h3>
+      <p>Registros de divergências de jornada por colaborador/dia. Alimenta a aba "Divergências" do painel, com indicadores de risco trabalhista.</p>
+      <div class="scrollx">
+        <table class="adm-table">
+          <thead><tr><th>Coluna</th><th>O que preencher</th><th>Exemplo</th></tr></thead>
+          <tbody>
+            <tr><td><b>Chapa</b></td><td>Código do colaborador</td><td><code>000001</code></td></tr>
+            <tr><td><b>Nome</b></td><td>Nome completo</td><td><code>JOSE DA SILVA SANTOS</code></td></tr>
+            <tr><td><b>Seção</b></td><td>Seção do colaborador</td><td><code>SEENF - SERV. ENFERMAGEM</code></td></tr>
+            <tr><td><b>Função</b></td><td>Cargo/função</td><td><code>ENFERMEIRO(A)</code></td></tr>
+            <tr><td><b>Horário</b></td><td>Jornada contratual</td><td><code>08:00 - 17:00</code></td></tr>
+            <tr><td><b>Período</b></td><td>Período de apuração</td><td><code>20/08/2026 à 19/09/2026</code></td></tr>
+            <tr><td><b>Data</b></td><td>Data da ocorrência (DD/MM/AAAA)</td><td><code>20/08/2026</code></td></tr>
+            <tr><td><b>Dia_Semana</b></td><td>Dia por extenso</td><td><code>Quinta</code></td></tr>
+            <tr><td><b>Batida1 a Batida4</b></td><td>Horários de marcação de ponto</td><td><code>08:00</code>, <code>12:00</code>, <code>13:00</code>, <code>19:30</code></td></tr>
+            <tr><td><b>HTrab</b></td><td>Total de horas trabalhadas</td><td><code>10:30</code></td></tr>
+            <tr><td><b>Extra Executadas Acima 2h</b></td><td>Horas extras acima de 2h (vazio se não houve)</td><td><code>02:30</code></td></tr>
+            <tr><td><b>Intrajornada</b></td><td>Violação de intervalo intrajornada</td><td><em>vazio se ok</em></td></tr>
+            <tr><td><b>Interjornada</b></td><td>Violação de intervalo interjornada</td><td><em>vazio se ok</em></td></tr>
+            <tr><td><b>7 Dias Sem Folga</b></td><td>Violação de repouso semanal</td><td><em>vazio se ok</em></td></tr>
+            <tr><td><b>Batidas Incluídas</b></td><td>Qtd de batidas incluídas manualmente</td><td><code>4</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="guia-note info">
+        <strong>Dica:</strong> Nas colunas de divergência, qualquer valor não-vazio conta como 1 ocorrência. O painel soma as ocorrências, não interpreta o valor.
+      </div>
+    </div>
+  </section>
+
+  <!-- SEÇÃO 2: IA -->
+  <section class="card">
+    <h2>Usando IA para preencher</h2>
+    <p>Você pode usar uma IA (Claude, ChatGPT, Copilot) para transformar os dados brutos do sistema de ponto no formato da planilha. Cole o prompt abaixo e anexe seu relatório.</p>
+
+    <h3>Prompt para converter relatório de horas extras</h3>
+    <div class="guia-prompt">Tenho um relatório de horas extras do sistema de ponto em anexo.
+Preciso transformar esses dados no formato da planilha de importação
+do Painel de Horas Extras CHS.
+
+O formato da aba EXTRAS precisa ter estas colunas nesta ordem:
+Chapa | Nome | Função | Seção | Supervisor | Gerência | Diretoria | Data | Duração
+
+Regras:
+- Data no formato DD/MM/AAAA
+- Duração no formato H:MM (ex: 1:30 = 1 hora e 30 min)
+- Uma linha por colaborador por dia
+- Chapa com zeros à esquerda mantidos como texto
+
+Gere a saída como tabela que eu possa colar diretamente no Excel.</div>
+
+    <h3>Prompt para montar mapa de gestores</h3>
+    <div class="guia-prompt">Preciso criar o mapa de gestores por seção para o Painel de Horas Extras.
+Vou listar as seções e seus responsáveis. Me ajude a organizar no formato:
+
+Seção | Supervisor | Gerência | Diretoria
+
+As seções são:
+[cole aqui a lista de seções do seu sistema de ponto]
+
+Os responsáveis são:
+[informe os nomes dos supervisores, gerentes e diretores por área]</div>
+
+    <h3>Prompt para converter divergências</h3>
+    <div class="guia-prompt">Tenho o relatório de divergências de jornada do sistema de ponto em anexo.
+Preciso transformar no formato da aba DIVERGÊNCIAS:
+
+Chapa | Nome | Seção | Função | Horário | Período | Data | Dia_Semana |
+Batida1 | Batida2 | Batida3 | Batida4 | HTrab |
+Extra Executadas Acima 2h | Intrajornada | Interjornada |
+7 Dias Sem Folga | Batidas Incluídas
+
+Regras:
+- Data no formato DD/MM/AAAA
+- Dia_Semana por extenso (Segunda, Terça, etc.)
+- Campos de divergência ficam vazios quando não há ocorrência
+- Batidas Incluídas: número inteiro ou vazio
+
+Gere como tabela para colar no Excel.</div>
+
+    <h3>Prompt para converter folha de pagamento</h3>
+    <div class="guia-prompt">Tenho o relatório da folha de pagamento com eventos de horas extras em anexo.
+Preciso transformar no formato da aba FOLHA:
+
+Chapa | Nome | Função | Seção | Desc. Evento | Ref. Evento (Horas) |
+Valor Evento Total | MESCOMP | ANOCOMP
+
+Regras:
+- Ref. Evento em horas (número decimal, ex: 10.5)
+- Valor Evento Total em reais (número decimal, ex: 500.00)
+- MESCOMP = número do mês (1-12)
+- ANOCOMP = ano com 4 dígitos
+
+Gere como tabela para colar no Excel.</div>
+
+    <div class="guia-note warn">
+      <strong>Confira sempre!</strong> Após a IA gerar os dados, verifique uma amostra contra o relatório original. A IA pode interpretar formatos de data ou hora incorretamente.
+    </div>
+  </section>
+
+  <!-- SEÇÃO 3: IMPORTAR -->
+  <section class="card">
+    <h2>Como importar no painel</h2>
+
+    <div class="guia-step">
+      <div class="guia-step-num">1</div>
+      <div class="guia-step-body">
+        <h3>Baixar o template</h3>
+        <p>Nesta área administrativa, vá em <a class="link" href="import.html">Importar</a> e clique em <strong>"Baixar template"</strong> para obter a planilha com as 4 abas formatadas.</p>
+      </div>
+    </div>
+
+    <div class="guia-step">
+      <div class="guia-step-num">2</div>
+      <div class="guia-step-body">
+        <h3>Escolher o mês de competência</h3>
+        <p>Selecione o <strong>Mês de competência</strong> (ex.: Outubro/2026). O sistema preenche automaticamente o nome e o período (dia 20 do mês anterior até dia 19 do mês).</p>
+        <div class="guia-note info"><strong>Obrigatório</strong> somente se a planilha contém a aba EXTRAS. Para importar apenas FOLHA, DIVERGÊNCIAS ou GESTORES, o mês pode ficar vazio.</div>
+      </div>
+    </div>
+
+    <div class="guia-step">
+      <div class="guia-step-num">3</div>
+      <div class="guia-step-body">
+        <h3>Selecionar o arquivo e importar</h3>
+        <p>Clique em <strong>"Escolher arquivo"</strong>, selecione o <code>.xlsx</code> preenchido e clique em <strong>"Importar"</strong>. O sistema detecta automaticamente quais abas estão presentes.</p>
+      </div>
+    </div>
+
+    <div class="guia-step">
+      <div class="guia-step-num">4</div>
+      <div class="guia-step-body">
+        <h3>Conferir o resultado</h3>
+        <p>O sistema mostra:</p>
+        <ul>
+          <li><strong>Abas detectadas</strong> — quais abas foram encontradas</li>
+          <li><strong>Seções e lançamentos</strong> — quantos registros importados</li>
+          <li><span class="st err">Erros</span> — linhas que não puderam ser importadas</li>
+          <li><span class="st warn-st">Avisos</span> — dados importados com ressalvas</li>
+          <li><strong>Órfãos</strong> — colaboradores sem seção mapeada nos gestores</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="guia-step">
+      <div class="guia-step-num">5</div>
+      <div class="guia-step-body">
+        <h3>Verificar no painel</h3>
+        <p>Volte ao <a class="link" href="../painel.html">painel principal</a> e verifique as abas Visão Geral, Divergências e Evolução Mensal. Os dados aparecem imediatamente.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SEÇÃO 4: FAQ -->
+  <section class="card">
+    <h2>Dúvidas frequentes</h2>
+
+    <details class="guia-faq">
+      <summary>Posso importar só uma aba por vez?</summary>
+      <p>Sim. O sistema detecta automaticamente quais abas existem na planilha. Você pode importar só GESTORES numa vez, e EXTRAS + DIVERGÊNCIAS em outra.</p>
+    </details>
+
+    <details class="guia-faq">
+      <summary>Posso reimportar a mesma competência?</summary>
+      <p>Sim. A nova importação substitui os dados da competência anterior com o mesmo nome. Se quiser manter as duas, use nomes diferentes.</p>
+    </details>
+
+    <details class="guia-faq">
+      <summary>Os nomes das seções precisam ser exatos?</summary>
+      <p>Sim. O painel usa o nome da seção para vincular colaboradores a gestores. Se na aba EXTRAS a seção é <code>SEALM - SERV. ALMOXARIFADO</code>, na aba GESTORES precisa ser idêntico.</p>
+    </details>
+
+    <details class="guia-faq">
+      <summary>O que são "órfãos" no resultado?</summary>
+      <p>São colaboradores cujas seções não foram encontradas na aba GESTORES POR SEÇÃO. Eles aparecem no painel mas sem informação de gerência/diretoria. Para resolver: atualize a aba GESTORES com as seções faltantes e reimporte.</p>
+    </details>
+
+    <details class="guia-faq">
+      <summary>A linha de exemplo (cinza) precisa ser removida?</summary>
+      <p>Não obrigatoriamente. O sistema ignora linhas com dados incompletos. Mas por segurança, remova a linha de exemplo antes de importar.</p>
+    </details>
+  </section>
+
+</main>
+
+<footer>Acesso restrito à auditoria · Horas Extras</footer>
+<script src="admin.js"></script>
+<script>
+(function () {
+  var group = document.getElementById('tabGroup');
+  if (!group) return;
+  group.addEventListener('click', function (e) {
+    var btn = e.target.closest('.guia-tab');
+    if (!btn) return;
+    var id = btn.dataset.tab;
+    group.querySelectorAll('.guia-tab').forEach(function (t) { t.classList.remove('active'); });
+    document.querySelectorAll('.guia-panel').forEach(function (p) { p.classList.remove('active'); });
+    btn.classList.add('active');
+    var target = document.getElementById('p-' + id);
+    if (target) target.classList.add('active');
+  });
+  iniciar('guia').catch(function () {});
+})();
+</script>
+</body>
+</html>
