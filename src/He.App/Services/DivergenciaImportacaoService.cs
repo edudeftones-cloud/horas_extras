@@ -1,5 +1,6 @@
 using He.App.Data;
 using He.App.Domain;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace He.App.Services;
@@ -40,6 +41,23 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
         {
             res.Erro = "Estrutura da planilha inválida.";
             return res;
+        }
+
+        // Resolver supervisão/gerência a partir do mapa de seções da competência
+        var secoes = await store.SecoesDa(competenciaId).ToListAsync();
+        if (secoes.Count > 0)
+        {
+            var mapa = secoes.ToDictionary(s => s.NormDescricao, s => s, StringComparer.Ordinal);
+            foreach (var l in importado.Dados.Lancamentos)
+            {
+                if (l.Supervisao.Length > 0 && l.Gerencia.Length > 0) continue;
+                var normSec = Texto.Norm(l.Secao);
+                if (normSec.Length > 0 && mapa.TryGetValue(normSec, out var sec))
+                {
+                    if (l.Supervisao.Length == 0) l.Supervisao = sec.Supervisor;
+                    if (l.Gerencia.Length == 0) l.Gerencia = sec.Gerencia;
+                }
+            }
         }
 
         try
