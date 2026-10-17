@@ -14,6 +14,10 @@
     {k:'inter',  nome:'Interjornada',       unid:'ocorrências', cor:'#7cb342', tip:'CLT art. 66 — mínimo 11h entre jornadas'},
     {k:'batidas',nome:'Batidas incluídas',  unid:'qtd batidas', cor:'#c9a000', tip:'Registro manual — requer verificação de conformidade'},
   ];
+  const BATIDAS = IND.findIndex(i => i.k === 'batidas');
+
+  // Cada linha vale 1 ocorrência, exceto "Batidas incluídas" que vale a qtd de batidas da linha
+  const pesoDe = x => x[0] === BATIDAS ? (Number(x[3]) || 0) : 1;
 
   async function api(url) {
     const r = await fetch(url, { credentials: 'same-origin' });
@@ -97,7 +101,7 @@
     const base = turno ? D.rows.filter(x => { const p = D.people[x[1]]; return p && p[5] === turno; }) : D.rows;
     const el = $('divKpis');
     el.innerHTML = IND.map((ind, i) => {
-      const cnt = base.filter(x => x[0] === i).length;
+      const cnt = base.reduce((a, x) => x[0] === i ? a + pesoDe(x) : a, 0);
       const on = tipoSel === i;
       return '<div class="kpi" data-k="' + i + '" data-cor="' + esc(ind.cor) + '" role="button" tabindex="0" aria-pressed="' + on + '">' +
         '<div class="lbl">' + esc(ind.nome) + '</div>' +
@@ -124,7 +128,7 @@
       const p = D.people[x[1]];
       if (!p) return;
       const g = D.gers[p[4]] || '';
-      if (g) m.set(g, (m.get(g) || 0) + 1);
+      if (g) m.set(g, (m.get(g) || 0) + pesoDe(x));
     });
     const arr = [...m.entries()].sort((a, b) => b[1] - a[1]);
     const el = $('divGer');
@@ -161,7 +165,7 @@
 
     // Evolução diária
     const porDia = new Map();
-    r.forEach(x => { const d = x[2]; porDia.set(d, (porDia.get(d) || 0) + 1); });
+    r.forEach(x => { const d = x[2]; porDia.set(d, (porDia.get(d) || 0) + pesoDe(x)); });
     const dias = [...porDia.entries()].sort((a, b) => parseRowDate(a[0]) - parseRowDate(b[0]));
     chart('divChartDia')?.setOption({
       color: [cor],
@@ -180,7 +184,7 @@
     r.forEach(x => {
       const dt = parseRowDate(x[2]);
       const dow = DOW_NAMES[dt.getDay()];
-      porDow.set(dow, (porDow.get(dow) || 0) + 1);
+      porDow.set(dow, (porDow.get(dow) || 0) + pesoDe(x));
     });
     const dowData = DOW_ORD.map(d => [d, porDow.get(d) || 0]);
     chart('divChartDow')?.setOption({
@@ -201,7 +205,7 @@
       const p = D.people[x[1]];
       if (!p) return;
       const s = D.sups[p[3]] || '';
-      if (s) m.set(s, (m.get(s) || 0) + 1);
+      if (s) m.set(s, (m.get(s) || 0) + pesoDe(x));
     });
     const arr = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
     const el = $('divSup');
@@ -233,7 +237,7 @@
       if (!p) return;
       const g = D.gers[p[4]] || '(sem gerência)';
       if (!m.has(g)) m.set(g, [0, 0, 0, 0, 0]);
-      m.get(g)[x[0]]++;
+      m.get(g)[x[0]] += pesoDe(x);
     });
     const arr = [...m.entries()].map(([g, c]) => ({ g, c, t: c.reduce((a, b) => a + b, 0) }));
     arr.sort((a, b) => b.t - a.t);
@@ -265,7 +269,7 @@
     r.forEach(x => {
       const chapa = x[1];
       if (!agg.has(chapa)) agg.set(chapa, [0, 0, 0, 0, 0]);
-      agg.get(chapa)[x[0]]++;
+      agg.get(chapa)[x[0]] += pesoDe(x);
     });
     let list = [...agg.entries()].map(([chapa, c]) => {
       const p = D.people[chapa];
