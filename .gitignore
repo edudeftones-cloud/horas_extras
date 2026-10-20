@@ -23,3 +23,9 @@ deploy/docker-compose.dev.yml
 referencias/
 logs/
 dev-logs/
+
+# Estado local de ferramenta e artefatos de depuracao (nao sao fonte do projeto).
+# Ignora .claude/data/ e nao .claude/ inteiro: config de projeto do Claude Code
+# (settings.json, skills) deve poder ser versionada se um dia existir.
+.claude/data/
+.playwright-mcp/
