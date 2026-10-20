@@ -1,0 +1,143 @@
+# Política de Privacidade — Painel de Horas Extras
+
+> **STATUS: MINUTA TÉCNICA, NÃO VIGENTE.**
+> As seções de dados, finalidade, retenção e direitos refletem o que o sistema realmente
+> faz — foram levantadas do código, não redigidas por analogia. Tudo marcado
+> `<<PENDENTE>>` depende de decisão do controlador / DPO e **não pode ser preenchido por
+> inferência**: política de privacidade com dado errado é pior que política ausente,
+> porque cria obrigação que o sistema não cumpre.
+>
+> Itens pendentes correspondem a `docs/superpowers/plans/checklist-go-live.md` §6.
+
+**Última atualização técnica:** 2026-10-20
+
+---
+
+## 1. Partes
+
+- **Controlador:** `<<PENDENTE: razão social e CNPJ da entidade que decide o tratamento>>`
+- **Operador:** `<<PENDENTE: definir se o fornecedor do painel atua como operador>>`
+- **Encarregado (DPO):** `<<PENDENTE: nome e e-mail de contato>>`
+
+## 2. Dados pessoais tratados
+
+Levantado das entidades persistidas (verificável em `src/He.App/Domain/Modelos.cs`,
+`FolhaModelos.cs` e `DivergenciaModelos.cs`).
+
+| Origem | Dados | Finalidade |
+|---|---|---|
+| Planilha de extras | matrícula (chapa), nome, função, seção, data, minutos | apurar horas extras por gestor |
+| Extrato de folha | matrícula, nome, função, seção, evento, horas, valor | conferir o apurado contra a folha |
+| Relatório de divergências | matrícula, nome, função, seção, data, turno, horário de jornada, batidas, tipo de divergência | identificar divergência de jornada (CLT) |
+| Active Directory | `sAMAccountName`, nome de exibição, `objectSid`, grupos | autenticar e definir o escopo de acesso do gestor |
+| Uso do painel | usuário, data/hora, página, recorte consultado | trilha de acesso |
+| Operações administrativas | usuário, data/hora, ação, detalhe | trilha de auditoria |
+
+**Não há** coleta de CPF, dado biométrico, geolocalização ou dado sensível na acepção do
+art. 5º, II da LGPD.
+
+## 3. Base legal
+
+`<<PENDENTE: confirmar com o jurídico.>>` A leitura técnica é que o tratamento decorre da
+**execução de contrato de trabalho** e do **cumprimento de obrigação legal** (CLT, controle
+de jornada), não de consentimento — e por isso o sistema **não** implementa fluxo de
+consentimento nem de revogação. Se o jurídico divergir dessa leitura, o sistema precisa
+mudar, não só o documento.
+
+## 4. Retenção
+
+- Trilha de acesso (`EventoAcesso`) e trilha de operação administrativa
+  (`AuditoriaAdmin`): **`Lgpd:RetencaoDias`**, padrão **365 dias**. Purga automática diária
+  às `Lgpd:HoraPurgeUtc` (padrão 03:00 UTC), em `src/He.App/Services/RetencaoAgendada.cs`.
+- **Exceção:** os registros de atendimento a direito do titular (ações `lgpd-export` e
+  `lgpd-anonimizar`) **não são purgados**. São a prova de que o direito foi atendido, e a
+  LGPD exige que o controlador consiga demonstrá-la; purgá-los junto com o resto da trilha
+  deixaria a operação indefensável numa fiscalização. `<<PENDENTE: prazo próprio para esses
+  registros, a definir pelo DPO.>>`
+- Lançamentos de horas, folha e divergências: **sem purga automática**. São objeto do
+  contrato de trabalho e o prazo é `<<PENDENTE: prazo de guarda definido pelo jurídico,
+  considerando a prescrição trabalhista>>`.
+- Backups: `Backup:RetercaoDias`, padrão 30 dias.
+  > Atenção: a chave tem um typo herdado (`Reterção`), então a variável que funciona é
+  > `Backup__RetercaoDias`. Corrigir exige renomear uma variável já em produção.
+
+## 5. Direitos do titular
+
+Atendidos por endpoints administrativos (auditor autenticado), não por autoatendimento —
+o titular exerce o direito via RH, que opera o painel:
+
+| Direito | Como | Observação |
+|---|---|---|
+| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências |
+| Eliminação / anonimização | `POST /api/admin/dados/anonimizar` | exige `motivo`; preserva agregados e a trilha de auditoria |
+| Confirmação de tratamento | mesmo endpoint de acesso | 404 quando não há dado do titular |
+
+Portal de autoatendimento do titular está fora do escopo atual (dependeria da visão
+colaborador, Fase 5 da remediação).
+
+### O que a anonimização faz e o que ela não faz
+
+- **Substitui** nome e função por pseudônimo estável (`ANON-` + 12 hex) em extras, folha e
+  divergências.
+- **Apaga** a jornada individual nas divergências: horário contratual, as quatro marcações
+  de ponto (`Batida1..4`) e as horas trabalhadas. O *fato* da divergência (tipo e data)
+  permanece, porque é o que sustenta o indicador.
+- **Remove** o vínculo com a conta AD (nome de exibição, `objectSid`, SAM), inclusive
+  quando a anonimização é pedida por matrícula.
+- **Pseudonimiza** a trilha de acesso (`EventoAcesso`) por inteiro — SAM e nome de
+  exibição. O SAM do AD costuma ser `nome.sobrenome`, então mantê-lo deixaria a pessoa
+  identificada justamente nos registros de uso do painel.
+- **Preserva** matrícula, minutos, horas, valores e datas — sem isso o histórico de horas
+  extras da seção mudaria retroativamente e os relatórios já emitidos deixariam de fechar.
+- **Preserva** a trilha de operação administrativa (`AuditoriaAdmin`), que tem base legal
+  própria e é o que prova quem fez o quê — inclusive a própria anonimização.
+- **Consequência honesta:** por manter a matrícula, o resultado é **pseudonimização**, não
+  anonimização irreversível no sentido do art. 12 da LGPD. Quem tiver acesso à base de RH
+  consegue re-identificar pela matrícula. `<<PENDENTE: validar com o DPO se esse nível
+  atende ao pedido de eliminação no contexto trabalhista, ou se é preciso um modo que
+  descarte também a matrícula — o que inviabilizaria o histórico agregado.>>`
+
+### Limites de identificação do titular
+
+O vínculo AD guarda o **nome normalizado**, não a matrícula. Isso gera dois casos que o
+sistema trata explicitamente em vez de adivinhar:
+
+- **Homônimos / múltiplos contratos:** quando mais de uma matrícula corresponde ao usuário
+  consultado, export e anonimização respondem **409** listando as matrículas e exigem que a
+  operação seja repetida com `chapa`. Sem isso, o export entregaria o histórico de outra
+  pessoa e a anonimização — que é irreversível — atingiria o registro errado.
+- **Mudança de nome:** se a mesma pessoa tem matrículas com grafias diferentes, a busca por
+  nome acha apenas uma. O export sai **incompleto** e a anonimização fica **parcial**, sem
+  que o sistema tenha como detectar. Mitigação atual: a resposta de ambas as operações
+  informa quais matrículas foram cobertas, para conferência pelo operador. Solução
+  definitiva depende de um identificador estável vindo do AD (`employeeID`/chapa),
+  pendência já registrada no `checklist-go-live.md` §6 (spec §15.6).
+
+## 6. Compartilhamento
+
+Não há compartilhamento com terceiros, subprocessador ou serviço externo: a aplicação roda
+em infraestrutura própria e o banco é local (SQLite em volume persistente).
+`<<PENDENTE: confirmar se o provedor de hospedagem é considerado subprocessador.>>`
+
+## 7. Segurança
+
+- Autenticação exclusivamente via Active Directory sobre LDAPS (TLS obrigatório,
+  *fail-closed*: sem TLS a aplicação não sobe).
+- Autorização por escopo hierárquico — o gestor só recebe dados da própria área.
+- Respostas de dado pessoal com `Cache-Control: no-store`.
+- CSP estrita, antiforgery em toda operação de escrita, *rate limit* em upload e busca AD.
+- Sessão com inatividade de 30 min e teto absoluto de 8 h.
+- Backup com verificação de integridade (`PRAGMA integrity_check`).
+
+### Limitação conhecida
+
+O endpoint de exportação recebe o identificador do titular na *query string*
+(`?sam=...`), conforme especificado. URL costuma aparecer em log de proxy, histórico de
+navegador e cabeçalho `Referer`. A aplicação não registra a query em log (log de request do
+ASP.NET Core está em `Warning`), mas a infraestrutura à frente dela pode. `<<PENDENTE:
+decidir se o proxy do ambiente registra query string; se registrar, mover o parâmetro para
+corpo de requisição.>>`
+
+## 8. Contato
+
+`<<PENDENTE: canal para o titular exercer direitos — e-mail e prazo de resposta.>>`

@@ -36,6 +36,7 @@ builder.Host.UseSerilog((ctx, cfg) =>
 {
     cfg.ReadFrom.Configuration(ctx.Configuration)
         .Enrich.FromLogContext()
+        .Destructure.With<PiiDestructuringPolicy>()
         .WriteTo.Console();
     if (logEmArquivo)
         cfg.WriteTo.File(
@@ -130,7 +131,12 @@ builder.Services.AddScoped<DivergenciaImportacaoService>();
 builder.Services.AddScoped<EvolucaoService>();
 builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<BackupService>();
+builder.Services.AddSingleton<ISalLgpd, SalLgpd>();
+builder.Services.AddScoped<AnonimizacaoService>();
+builder.Services.AddScoped<TitularService>();
 builder.Services.AddHostedService<BackupAgendado>();
+builder.Services.AddScoped<RetencaoService>();
+builder.Services.AddHostedService<RetencaoAgendada>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
     o.MultipartBodyLengthLimit = 52_428_800);
@@ -180,6 +186,22 @@ if (logAvisoRetencao is not null)
     app.Logger.LogWarning("Configuração de log corrigida: {Aviso}", logAvisoRetencao);
 if (!logEmArquivo)
     app.Logger.LogWarning("Log em arquivo desligado ({LogsDir}): {Erro}", logsDir, logErroDir);
+
+// Aquece o sal da anonimizacao no startup. Ele e resolvido sob demanda (Lazy), e sem este
+// toque uma configuracao quebrada (diretorio nao-gravavel) so apareceria na primeira
+// anonimizacao -- isto e, em producao, no instante em que alguem tenta atender um pedido
+// legal de eliminacao. Falhar aqui NAO derruba o app: o painel inteiro nao pode cair por
+// causa do sal, mas o operador precisa ver o problema no deploy, nao meses depois.
+try
+{
+    _ = app.Services.GetRequiredService<ISalLgpd>().Valor;
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex,
+        "Sal LGPD indisponivel no startup — a anonimizacao vai falhar quando for pedida. "
+        + "Configure Lgpd:HashSalt ou torne DataProtection:Path gravavel.");
+}
 
 // Headers de segurança. CSP estrita: scripts/estilos são arquivos externos (sem inline),
 // então não é preciso 'unsafe-inline'. HSTS só fora de Development (deploy atrás de TLS).
@@ -299,6 +321,7 @@ app.UseAuthorization();
 AuthEndpoints.Map(app);
 PainelEndpoints.Map(app);
 AdminEndpoints.Map(app);
+DadosPessoaisEndpoints.Map(app);
 
 var incluirDetalhes = app.Environment.IsDevelopment();
 app.MapHealthChecks("/health/live", new HealthCheckOptions
@@ -310,6 +333,38 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = r => r.Tags.Contains("ready"),
     ResponseWriter = (ctx, rep) => HealthJson.Write(ctx, rep, incluirDetalhes),
+}).AllowAnonymous();
+
+// Expires calculado UMA vez no boot: recalcular por request faria o campo valer sempre
+// "agora + 1 ano", nunca expirando — o que anula o proposito dele na RFC 9116.
+var securityExpiresPadrao = DateTime.UtcNow.AddYears(1).ToString("yyyy-MM-ddTHH:mm:ssZ");
+
+// security.txt (RFC 9116). Mapeado como endpoint, não como arquivo em wwwroot/.well-known:
+// o PhysicalFileProvider exclui diretório com prefixo "." por padrão
+// (ExclusionFilters.Sensitive), então o arquivo estático simplesmente não seria servido.
+// Precisa responder sem autenticação — é para quem está FORA e achou uma falha.
+//
+// Sem Security:Contact configurado devolve 404 de propósito: publicar security.txt com
+// contato placeholder é pior que não publicar, porque manda o pesquisador escrever para
+// ninguém e a falha fica sem reporte.
+app.MapGet("/.well-known/security.txt", (IConfiguration cfg) =>
+{
+    var contato = cfg["Security:Contact"];
+    if (string.IsNullOrWhiteSpace(contato))
+        return Results.NotFound();
+
+    var expira = string.IsNullOrWhiteSpace(cfg["Security:Expires"])
+        ? securityExpiresPadrao
+        : cfg["Security:Expires"]!;
+
+    var corpo = string.Join('\n', new[]
+    {
+        "Contact: " + contato.Trim(),
+        "Expires: " + expira.Trim(),
+        "Preferred-Languages: pt-BR, en",
+        "",
+    });
+    return Results.Text(corpo, "text/plain; charset=utf-8");
 }).AllowAnonymous();
 
 app.MapFallbackToFile("painel.html", opcoesEstaticas);

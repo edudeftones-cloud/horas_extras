@@ -1,0 +1,251 @@
+using He.App.Data;
+using He.App.Domain;
+using He.App.Identity;
+using He.App.Services;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.EntityFrameworkCore;
+
+namespace He.App.Api;
+
+/// Endpoints de direitos do titular (LGPD): exportação e anonimização de dados pessoais.
+///
+/// Vive em arquivo próprio em vez de entrar no AdminEndpoints porque a Fase 3 vai splitar
+/// aquele arquivo, e porque é a superfície mais sensível da API — concentrar o acesso a
+/// dado pessoal num lugar só torna a auditoria viável.
+public static class DadosPessoaisEndpoints
+{
+    // ----- shape da resposta (spec 2.1) -----------------------------------
+
+    internal sealed record PessoaDto(string? Sam, string? DisplayName, string? Sid, string Chapa, string Nome);
+
+    internal sealed record VinculoDto(string NormNome, string Sam, string DisplayNameAD, string Sid,
+        string VinculadoPor, DateTime VinculadoEm);
+
+    internal sealed record LancamentoDto(string Competencia, string Chapa, string Nome, string Funcao,
+        string Secao, DateOnly Data, int Minutos);
+
+    internal sealed record FolhaDto(string Competencia, string Chapa, string Nome, string Funcao,
+        string Secao, string Evento, decimal Horas, decimal Valor);
+
+    internal sealed record DivergenciaDto(string Competencia, string Chapa, string Nome, string Funcao,
+        string Secao, DateOnly Data, string Turno, string Horario,
+        string? ExtraAcima2h, string? Intrajornada, string? Interjornada, string? Dias7SemFolga,
+        int? BatidasIncluidas);
+
+    internal sealed record EventoAcessoDto(DateTime Utc, string Sam, string DisplayName, string Tipo,
+        string Pagina, string Recorte);
+
+    internal sealed record AuditoriaDto(DateTime Utc, string Sam, string Acao, string Detalhe);
+
+    public sealed record AnonimizarDto(string? Sam, string? Chapa, string? Motivo);
+
+    internal sealed record ExportDto(
+        PessoaDto Pessoa,
+        List<VinculoDto> Vinculos,
+        List<LancamentoDto> Lancamentos,
+        List<FolhaDto> Folha,
+        List<DivergenciaDto> Divergencias,
+        List<EventoAcessoDto> EventosAcesso,
+        List<AuditoriaDto> Auditoria);
+
+    public static void Map(WebApplication app)
+    {
+        var grupo = app.MapGroup("/api/admin/dados").RequireAuthorization("Auditor");
+
+        grupo.MapGet("/exportar", async (HttpContext ctx, AppDbContext db, TitularService titulares,
+                ICurrentUser cu, string? sam, string? chapa) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+
+            // Exatamente um dos dois: os dois juntos deixariam ambíguo qual titular foi
+            // exportado na trilha de auditoria, e nenhum exportaria a base inteira.
+            var temSam = !string.IsNullOrWhiteSpace(sam);
+            var temChapa = !string.IsNullOrWhiteSpace(chapa);
+            if (temSam == temChapa)
+                return Results.Json(new
+                {
+                    erro = "Informe exatamente um parâmetro: 'sam' (usuário AD) ou 'chapa' (matrícula)."
+                }, statusCode: 400);
+
+            sam = sam?.Trim();
+            chapa = chapa?.Trim();
+
+            var titular = await titulares.ResolverAsync(sam, chapa, ctx.RequestAborted);
+
+            // Homônimos: o vínculo AD casa por NOME, não por matrícula. Entregar o conjunto
+            // inteiro aqui significaria devolver o histórico de outra pessoa a quem pediu o
+            // seu. Exige desambiguação por matrícula em vez de adivinhar.
+            if (titular.Ambiguo)
+                return Results.Json(new
+                {
+                    erro = "Mais de uma matrícula corresponde a este usuário (homônimo ou "
+                         + "múltiplos contratos). Repita a consulta informando 'chapa'.",
+                    chapas = titular.Chapas,
+                }, statusCode: 409);
+
+            var export = await MontarExportAsync(db, titular, sam);
+            if (export is null)
+                return Results.Json(new { erro = "Titular não encontrado." }, statusCode: 404);
+
+            // Trilha: registra QUEM exportou e de QUEM, nunca o conteúdo exportado.
+            db.AuditoriaAdmin.Add(new AuditoriaAdmin
+            {
+                Utc = DateTime.UtcNow,
+                SamAccountName = cu.Sam,
+                Acao = "lgpd-export",
+                Detalhe = temSam ? $"sam={sam}" : $"chapa={chapa}",
+            });
+            await db.SaveChangesAsync();
+
+            var alvo = temSam ? sam : chapa;
+            ctx.Response.Headers.ContentDisposition =
+                $"attachment; filename=\"dados-pessoais-{Sanitizar(alvo!)}.json\"";
+            return Results.Ok(export);
+        });
+
+        grupo.MapPost("/anonimizar", async (HttpContext ctx, IAntiforgery af,
+                AnonimizacaoService svc, TitularService titulares, ICurrentUser cu, AnonimizarDto dto) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
+
+            var temSam = !string.IsNullOrWhiteSpace(dto.Sam);
+            var temChapa = !string.IsNullOrWhiteSpace(dto.Chapa);
+            if (temSam == temChapa)
+                return Results.Json(new
+                {
+                    erro = "Informe exatamente um: 'sam' (usuário AD) ou 'chapa' (matrícula)."
+                }, statusCode: 400);
+
+            // Motivo é o que justifica a operação numa eventual fiscalização: sem ele a
+            // trilha registra uma exclusão de dado pessoal sem base declarada.
+            if (string.IsNullOrWhiteSpace(dto.Motivo))
+                return Results.Json(new { erro = "Campo 'motivo' é obrigatório." }, statusCode: 400);
+
+            var titular = await titulares.ResolverAsync(dto.Sam?.Trim(), dto.Chapa?.Trim(), ctx.RequestAborted);
+
+            // Ambiguidade aqui é pior que no export: a operação é irreversível, então
+            // anonimizar o homônimo errado não tem desfazer.
+            if (titular.Ambiguo)
+                return Results.Json(new
+                {
+                    erro = "Mais de uma matrícula corresponde a este usuário (homônimo ou "
+                         + "múltiplos contratos). A anonimização é irreversível — repita "
+                         + "informando 'chapa'.",
+                    chapas = titular.Chapas,
+                }, statusCode: 409);
+
+            var res = await svc.AnonimizarAsync(titular, dto.Sam?.Trim(), dto.Motivo,
+                cu.Sam, ctx.RequestAborted);
+            if (res is null)
+                return Results.Json(new { erro = "Titular não encontrado." }, statusCode: 404);
+
+            return Results.Ok(new
+            {
+                pseudonimo = res.Pseudonimo,
+                // Quais matrículas foram efetivamente cobertas. É a mitigação para o caso
+                // que o sistema não detecta: mesma pessoa com matrículas de grafia diferente
+                // (mudança de nome) — a busca por nome acha só uma, e o operador precisa ver
+                // o que ficou de fora para conferir. Ver docs/PRIVACY.md §5.
+                chapas = res.Chapas,
+                anonimizados = new
+                {
+                    lancamentos = res.Lancamentos,
+                    folha = res.Folha,
+                    divergencias = res.Divergencias,
+                    eventos = res.Eventos,
+                    vinculos = res.Vinculos,
+                    total = res.Total,
+                },
+            });
+        });
+    }
+
+    /// Monta o export completo do titular, ou null se ele não existe em nenhuma tabela.
+    ///
+    /// O export cobre TODAS as competências, não só a ativa: direito de acesso alcança tudo
+    /// que o controlador guarda sobre a pessoa, e o histórico fica em competências antigas.
+    internal static async Task<ExportDto?> MontarExportAsync(AppDbContext db,
+        ResolucaoTitular titular, string? sam)
+    {
+        if (!titular.Existe) return null;
+
+        var vinculos = titular.Vinculos;
+        var chapas = titular.Chapas;
+
+        var comps = await db.Competencias.ToDictionaryAsync(c => c.Id, c => c.Nome);
+        var secoes = await db.Secoes.ToDictionaryAsync(s => s.Id, s => s.Descricao);
+        var folhaComps = await db.FolhaCompetencias.ToDictionaryAsync(c => c.Id, c => c.Nome);
+        var divComps = await db.DivergenciaCompetencias.ToDictionaryAsync(c => c.Id, c => c.Nome);
+
+        var lancs = chapas.Count == 0
+            ? new List<Lancamento>()
+            : await db.Lancamentos.Where(l => chapas.Contains(l.Chapa)).OrderBy(l => l.Data).ToListAsync();
+
+        var folha = chapas.Count == 0
+            ? new List<FolhaLancamento>()
+            : await db.FolhaLancamentos.Where(l => chapas.Contains(l.Chapa)).OrderBy(l => l.Id).ToListAsync();
+
+        var divs = chapas.Count == 0
+            ? new List<DivergenciaLancamento>()
+            : await db.DivergenciaLancamentos.Where(l => chapas.Contains(l.Chapa)).OrderBy(l => l.Data).ToListAsync();
+
+        // Eventos de acesso e auditoria são indexados por SAM. Os SAMs vêm dos vínculos do
+        // titular (que a resolução por chapa também descobre) somados ao SAM consultado —
+        // sem isso o export por chapa saía sem essas seções mesmo havendo vínculo AD, o que
+        // tornaria o direito de acesso incompleto.
+        var sams = vinculos.Select(v => v.SamAccountName)
+            .Concat(string.IsNullOrWhiteSpace(sam) ? Array.Empty<string>() : new[] { sam })
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var eventos = sams.Count == 0
+            ? new List<EventoAcesso>()
+            : await db.EventosAcesso.Where(e => sams.Contains(e.SamAccountName)).OrderBy(e => e.Utc).ToListAsync();
+
+        var auditoria = sams.Count == 0
+            ? new List<AuditoriaAdmin>()
+            : await db.AuditoriaAdmin.Where(a => sams.Contains(a.SamAccountName)).OrderBy(a => a.Utc).ToListAsync();
+
+        var nomeTitular = lancs.FirstOrDefault()?.Nome
+            ?? folha.FirstOrDefault()?.Nome
+            ?? divs.FirstOrDefault()?.Nome
+            ?? vinculos.FirstOrDefault()?.DisplayNameAD
+            ?? "";
+
+        return new ExportDto(
+            new PessoaDto(
+                sams.Count > 0 ? string.Join(", ", sams) : sam,
+                vinculos.FirstOrDefault()?.DisplayNameAD,
+                vinculos.FirstOrDefault()?.ObjectSid,
+                chapas.Count > 0 ? string.Join(", ", chapas) : "",
+                nomeTitular),
+            vinculos.Select(v => new VinculoDto(v.NormNome, v.SamAccountName, v.DisplayNameAD,
+                v.ObjectSid, v.VinculadoPor, v.VinculadoEm)).ToList(),
+            lancs.Select(l => new LancamentoDto(
+                comps.TryGetValue(l.CompetenciaId, out var cn) ? cn : "",
+                l.Chapa, l.Nome, l.Funcao,
+                secoes.TryGetValue(l.SecaoId, out var sn) ? sn : "",
+                l.Data, l.Minutos)).ToList(),
+            folha.Select(l => new FolhaDto(
+                folhaComps.TryGetValue(l.FolhaCompetenciaId, out var fn) ? fn : "",
+                l.Chapa, l.Nome, l.Funcao, l.Secao, l.Evento, l.Horas, l.Valor)).ToList(),
+            divs.Select(l => new DivergenciaDto(
+                divComps.TryGetValue(l.DivergenciaCompetenciaId, out var dn) ? dn : "",
+                l.Chapa, l.Nome, l.Funcao, l.Secao, l.Data, l.Turno, l.Horario,
+                l.ExtraAcima2h, l.Intrajornada, l.Interjornada, l.Dias7SemFolga,
+                l.BatidasIncluidas)).ToList(),
+            eventos.Select(e => new EventoAcessoDto(e.Utc, e.SamAccountName, e.DisplayName,
+                e.Tipo, e.Pagina, e.Recorte)).ToList(),
+            auditoria.Select(a => new AuditoriaDto(a.Utc, a.SamAccountName, a.Acao, a.Detalhe)).ToList());
+    }
+
+    /// Nome de arquivo seguro: o alvo vem da query string e vai para um header HTTP, então
+    /// qualquer coisa fora de [A-Za-z0-9._-] sai (evita CRLF no header e path traversal).
+    internal static string Sanitizar(string bruto)
+    {
+        var limpo = new string(bruto.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').ToArray());
+        return limpo.Length == 0 ? "titular" : limpo;
+    }
+}
