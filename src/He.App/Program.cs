@@ -187,6 +187,22 @@ if (logAvisoRetencao is not null)
 if (!logEmArquivo)
     app.Logger.LogWarning("Log em arquivo desligado ({LogsDir}): {Erro}", logsDir, logErroDir);
 
+// Flag da anonimizacao: valor presente mas ilegivel deixa a operacao DESLIGADA (lado seguro),
+// e um valor como "1" ou "yes" seria desligamento silencioso -- quem escreveu esperava ligar.
+// Avisa alto no startup em vez de deixar a descoberta para o dia do pedido legal.
+var anonBruto = builder.Configuration["Lgpd:AnonimizacaoHabilitada"];
+if (!string.IsNullOrWhiteSpace(anonBruto) && !bool.TryParse(anonBruto.Trim(), out _))
+{
+    app.Logger.LogWarning(
+        "Lgpd:AnonimizacaoHabilitada tem valor nao-booleano ({Valor}) — anonimizacao permanece "
+        + "DESLIGADA. Use exatamente true ou false.", anonBruto);
+}
+else if (DadosPessoaisEndpoints.AnonimizacaoHabilitada(builder.Configuration))
+{
+    app.Logger.LogWarning(
+        "Anonimizacao LGPD HABILITADA: operacao irreversivel disponivel para auditores.");
+}
+
 // Aquece o sal da anonimizacao no startup. Ele e resolvido sob demanda (Lazy), e sem este
 // toque uma configuracao quebrada (diretorio nao-gravavel) so apareceria na primeira
 // anonimizacao -- isto e, em producao, no instante em que alguem tenta atender um pedido

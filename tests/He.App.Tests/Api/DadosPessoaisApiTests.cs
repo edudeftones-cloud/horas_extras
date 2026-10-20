@@ -586,6 +586,86 @@ public class DadosPessoaisApiTests
         Assert.Contains("Expires: 2027-01-01T00:00:00Z", await r.Content.ReadAsStringAsync());
     }
 
+    // ----- flag de seguranca da anonimizacao -------------------------------
+
+    // Default seguro: a anonimizacao e a unica operacao do sistema que destroi dado de
+    // forma irreversivel, e a pergunta que define se ela esta certa (preservar a matricula
+    // atende ao pedido de eliminacao?) ainda depende do DPO. Sem config explicita, fora.
+    [Fact]
+    public async Task Anonimizar_vem_desabilitada_por_padrao()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false);
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar",
+            new { chapa = ChapaTitular, motivo = "pedido" });
+
+        // 503, nao 403: 403 significa "nao e auditor" e confundiria o diagnostico.
+        Assert.Equal(503, (int)r.StatusCode);
+        Assert.Contains("DPO", await r.Content.ReadAsStringAsync());
+
+        // E, o que mais importa: nada foi alterado.
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(NomeTitular, (await db.Lancamentos.FirstAsync(l => l.Chapa == ChapaTitular)).Nome);
+        Assert.NotEmpty(await db.Vinculos.ToListAsync());
+        Assert.Empty(await db.AuditoriaAdmin.Where(a => a.Acao == "lgpd-anonimizar").ToListAsync());
+    }
+
+    // GetValue<bool> LANCA com valor vazio ou nao-booleano, o que viraria 500 no endpoint.
+    // Qualquer valor que nao seja "true" tem que deixar desligado, sem excecao.
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("1")]
+    [InlineData("yes")]
+    [InlineData("sim")]
+    [InlineData("FALSE")]
+    public async Task Anonimizar_com_flag_ilegivel_fica_desligada_sem_estourar(string valor)
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false,
+            cfg: new Dictionary<string, string?> { ["Lgpd:AnonimizacaoHabilitada"] = valor });
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar",
+            new { chapa = ChapaTitular, motivo = "pedido" });
+
+        Assert.Equal(503, (int)r.StatusCode);
+    }
+
+    [Fact]
+    public async Task Anonimizar_com_flag_true_funciona()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false,
+            cfg: new Dictionary<string, string?> { ["Lgpd:AnonimizacaoHabilitada"] = "true" });
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar",
+            new { chapa = ChapaTitular, motivo = "pedido" });
+
+        Assert.Equal(200, (int)r.StatusCode);
+    }
+
+    // O export e leitura: nao pode ser derrubado junto com a flag da anonimizacao, senao
+    // desligar a operacao perigosa tiraria tambem o direito de acesso do titular.
+    [Fact]
+    public async Task Export_continua_funcionando_com_anonimizacao_desabilitada()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false);
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync($"/api/admin/dados/exportar?sam={Sam}");
+        Assert.Equal(200, (int)r.StatusCode);
+    }
+
     // ----- helpers ---------------------------------------------------------
 
     private static async Task SemearAsync(WebApplicationFactory<Program> factory,
@@ -677,7 +757,7 @@ public class DadosPessoaisApiTests
     };
 
     private static async Task<Host> CriarAsync(Action<FakeLdapLogin>? configFake = null,
-        IDictionary<string, string?>? cfg = null)
+        IDictionary<string, string?>? cfg = null, bool anonimizacaoHabilitada = true)
     {
         var dir = Path.Combine(Path.GetTempPath(), "he-lgpd-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -690,11 +770,19 @@ public class DadosPessoaisApiTests
         {
             b.UseEnvironment("Production");
             // UseSetting funciona para chave AUSENTE do appsettings.json (o appsettings do
-            // content root vence a config de teste no WebApplicationFactory). Security:* nao
-            // esta no appsettings, entao passa.
+            // content root vence a config de teste no WebApplicationFactory). Security:* e
+            // Lgpd:AnonimizacaoHabilitada nao estao no appsettings, entao passam.
+            //
+            // A flag nasce LIGADA aqui para os testes exercitarem a anonimizacao; o default
+            // de producao e desligado e tem teste proprio.
+            var efetiva = new Dictionary<string, string?>();
+            if (anonimizacaoHabilitada)
+                efetiva["Lgpd:AnonimizacaoHabilitada"] = "true";
             if (cfg is not null)
                 foreach (var kv in cfg)
-                    b.UseSetting(kv.Key, kv.Value);
+                    efetiva[kv.Key] = kv.Value;
+            foreach (var kv in efetiva)
+                b.UseSetting(kv.Key, kv.Value);
             b.ConfigureServices(svc =>
             {
                 svc.AddScoped(_ =>

@@ -103,10 +103,31 @@ public static class DadosPessoaisEndpoints
             return Results.Ok(export);
         });
 
-        grupo.MapPost("/anonimizar", async (HttpContext ctx, IAntiforgery af,
+        grupo.MapPost("/anonimizar", async (HttpContext ctx, IAntiforgery af, IConfiguration cfg,
                 AnonimizacaoService svc, TitularService titulares, ICurrentUser cu, AnonimizarDto dto) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
+
+            // Desligado por padrão, de propósito. Esta é a única operação do sistema que
+            // destrói dado de forma irreversível, e a pergunta que define se ela está certa
+            // — se preservar a matrícula atende ao pedido de eliminação no contexto
+            // trabalhista — ainda depende do DPO (docs/PRIVACY.md §5). Até esse aval, o
+            // default seguro é não expor o gatilho. Ligar com Lgpd__AnonimizacaoHabilitada=true.
+            //
+            // 503 e não 403: 403 aqui significa "não é auditor" e confundiria o diagnóstico.
+            // O recurso existe e o usuário tem direito a ele; está administrativamente fora.
+            // TryParse e não GetValue<bool>: GetValue lança com valor vazio ou não-booleano
+            // (`Lgpd__AnonimizacaoHabilitada=` ou `=1`), o que viraria 500 em vez de
+            // comportamento definido. Qualquer coisa que não seja "true" deixa desligado —
+            // numa flag de segurança, o lado seguro da dúvida é não executar.
+            if (!AnonimizacaoHabilitada(cfg))
+                return Results.Json(new
+                {
+                    erro = "Anonimização desabilitada nesta instalação. A operação é "
+                         + "irreversível e aguarda validação do encarregado de dados (DPO). "
+                         + "Habilite com Lgpd__AnonimizacaoHabilitada=true após o aval.",
+                }, statusCode: 503);
+
             if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
 
             var temSam = !string.IsNullOrWhiteSpace(dto.Sam);
@@ -240,6 +261,11 @@ public static class DadosPessoaisEndpoints
                 e.Tipo, e.Pagina, e.Recorte)).ToList(),
             auditoria.Select(a => new AuditoriaDto(a.Utc, a.SamAccountName, a.Acao, a.Detalhe)).ToList());
     }
+
+    /// A anonimização só roda com `Lgpd:AnonimizacaoHabilitada` explicitamente "true".
+    /// Ausente, vazio ou com qualquer outro valor → desligada, sem lançar.
+    internal static bool AnonimizacaoHabilitada(IConfiguration cfg)
+        => bool.TryParse(cfg["Lgpd:AnonimizacaoHabilitada"]?.Trim(), out var v) && v;
 
     /// Nome de arquivo seguro: o alvo vem da query string e vai para um header HTTP, então
     /// qualquer coisa fora de [A-Za-z0-9._-] sai (evita CRLF no header e path traversal).
