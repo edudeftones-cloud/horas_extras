@@ -14,8 +14,36 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using NetEscapades.AspNetCore.SecurityHeaders;
+using He.App.Observabilidade;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Log em arquivo (auditoria comercial, item 1.1). O console continua sendo a fonte que o
+// EasyPanel mostra via stdout do contêiner; o arquivo existe porque esse buffer rola e não
+// serve para investigar incidente de dias atrás. Rolling diário, retenção Logs:RetencaoDias.
+// O diretório pode não ser gravável (volume ausente, sandbox de teste): nesse caso só o
+// sink de arquivo é omitido — logar é melhor-esforço, nunca motivo para o app não subir.
+var logsDir = builder.Configuration["Logs:Path"] ?? "/data/logs";
+var logRetencaoDias = LogOpcoes.RetencaoDias(builder.Configuration, out var logAvisoRetencao);
+var logEmArquivo = LogOpcoes.DiretorioUtilizavel(logsDir, out var logErroDir);
+if (!logEmArquivo)
+    Console.Error.WriteLine($"[log] sink de arquivo desligado ({logsDir}): {logErroDir}");
+// shared: true permite que processos no mesmo host escrevam no mesmo arquivo. Vale para a
+// réplica única do deploy atual; com mais de uma réplica no mesmo volume a poda por
+// retenção passa a competir entre processos (dar um subdiretório por réplica, se acontecer).
+builder.Host.UseSerilog((ctx, cfg) =>
+{
+    cfg.ReadFrom.Configuration(ctx.Configuration)
+        .Enrich.FromLogContext()
+        .WriteTo.Console();
+    if (logEmArquivo)
+        cfg.WriteTo.File(
+            Path.Combine(logsDir, "he-.log"),
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: logRetencaoDias,
+            shared: true);
+});
 
 var connStr = builder.Configuration.GetConnectionString("He") ?? "Data Source=/data/he.db";
 
@@ -138,6 +166,20 @@ if (!app.Environment.IsDevelopment()
 {
     app.Logger.LogWarning("Diagnostico:ExporErros está ativo fora de Development — flag será ignorado em runtime.");
 }
+
+// Aviso: fora de Development o log precisa cair no volume persistente. Caminho relativo
+// resolve para dentro da imagem e é perdido no próximo deploy — falha silenciosa de
+// configuração, então o startup reclama alto em vez de deixar passar.
+if (!app.Environment.IsDevelopment() && !Path.IsPathRooted(logsDir))
+{
+    app.Logger.LogWarning(
+        "Logs:Path é relativo ({LogsDir}) fora de Development — o log será perdido no próximo deploy. Defina Logs__Path=/data/logs.",
+        logsDir);
+}
+if (logAvisoRetencao is not null)
+    app.Logger.LogWarning("Configuração de log corrigida: {Aviso}", logAvisoRetencao);
+if (!logEmArquivo)
+    app.Logger.LogWarning("Log em arquivo desligado ({LogsDir}): {Erro}", logsDir, logErroDir);
 
 // Headers de segurança. CSP estrita: scripts/estilos são arquivos externos (sem inline),
 // então não é preciso 'unsafe-inline'. HSTS só fora de Development (deploy atrás de TLS).

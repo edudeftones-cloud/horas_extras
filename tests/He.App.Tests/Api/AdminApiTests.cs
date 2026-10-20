@@ -605,6 +605,69 @@ public class AdminApiTests
     }
 
     [Fact]
+    public async Task Import_so_divergencias_sem_competencia_ativa_reporta_erro_no_bloco()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var xlsx = new XlsxBuilder()
+            .ComDivergencias(DivCabecalho, DivLinha("000001", "JOAO", "SETOR UM"))
+            .Gerar().ToArray();
+
+        // Sem extras importado antes não existe competência ativa: o endpoint unificado
+        // responde 200 e reporta a falha DENTRO do bloco de divergências (não 400 global),
+        // para que um upload com várias abas não perca o resultado das outras.
+        var r = await c.UploadAsync("/api/admin/import", xlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("extras").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("folha").ValueKind);
+        Assert.Equal(new[] { "DIVERGÊNCIAS" }, root.GetProperty("abasDetectadas")
+            .EnumerateArray().Select(a => a.GetString()).ToArray());
+
+        var div = root.GetProperty("divergencias");
+        Assert.False(div.GetProperty("sucesso").GetBoolean());
+        Assert.Equal(0, div.GetProperty("lancamentos").GetInt32());
+        Assert.Contains("Nenhuma competência ativa", string.Join(" ",
+            div.GetProperty("erros").EnumerateArray().Select(e => e.GetString())));
+    }
+
+    [Fact]
+    public async Task Import_so_divergencias_com_competencia_ativa_importa()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var xlsx = new XlsxBuilder()
+            .ComDivergencias(DivCabecalho, DivLinha("000101", "PAULO", "SETOR UM"))
+            .Gerar().ToArray();
+
+        // Competência ativa já semeada: divergências entram sem precisar de nome/inicio/fim
+        // (campos de competência só são exigidos quando a planilha traz EXTRAS).
+        var r = await c.UploadAsync("/api/admin/import", xlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+
+        var corpo = await r.Content.ReadAsStringAsync();
+        using var doc = Json(corpo);
+        var root = doc.RootElement;
+
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("extras").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("folha").ValueKind);
+
+        var div = root.GetProperty("divergencias");
+        Assert.True(div.GetProperty("sucesso").GetBoolean(), corpo);
+        Assert.Equal(1, div.GetProperty("lancamentos").GetInt32());
+        Assert.Equal(1, div.GetProperty("colaboradores").GetInt32());
+        Assert.Empty(div.GetProperty("erros").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Import_sem_abas_reconhecidas_retorna_400()
     {
         using var host = await CriarAsync();
@@ -623,6 +686,21 @@ public class AdminApiTests
     }
 
     // ----- helpers ---------------------------------------------------------
+
+    // Cabeçalho mínimo que o DivergenciaImportador aceita: sem PERIODO ele aborta
+    // ("Período não determinado"), porque é dele que saem Nome/PeriodoInicio/PeriodoFim.
+    private static string[] DivCabecalho => new[]
+    {
+        "CHAPA", "NOME", "SECAO", "PERIODO", "DATA",
+        "EXTRA EXECUTADAS (ACIMA DE 2HRS)", "INTRAJORNADA", "INTERJORNADA", "BATIDAS INCLUIDAS",
+    };
+
+    private static object?[] DivLinha(string chapa, string nome, string secao) => new object?[]
+    {
+        chapa, nome, secao, "20/08/2026 à 19/09/2026", "17/09/2026",
+        "09:39", "00:15", null, 2,
+    };
+
 
     private static CompetenciaDados CenarioRelatorio() => new()
     {

@@ -21,3 +21,5 @@ keys/
 !.env.exemplo
 deploy/docker-compose.dev.yml
 referencias/
+logs/
+dev-logs/

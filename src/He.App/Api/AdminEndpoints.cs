@@ -322,14 +322,15 @@ public static class AdminEndpoints
             var errArq = ValidarArquivo(arquivo);
             if (errArq is not null)
                 return Results.Json(new { erro = errArq }, statusCode: 400);
-            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            var upload = arquivo!;   // ValidarArquivo ja rejeitou null acima
+            var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
 
             using var ms = new MemoryStream();
-            await arquivo.OpenReadStream().CopyToAsync(ms);
+            await upload.OpenReadStream().CopyToAsync(ms);
             ms.Position = 0;
 
             HashSet<TipoPlanilha> tipos;
@@ -480,13 +481,14 @@ public static class AdminEndpoints
             var errArq = ValidarArquivo(arquivo);
             if (errArq is not null)
                 return Results.Json(new { erro = errArq }, statusCode: 400);
-            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            var upload = arquivo!;   // ValidarArquivo ja rejeitou null acima
+            var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
 
-            using var stream = arquivo.OpenReadStream();
+            using var stream = upload.OpenReadStream();
             var res = await imp.ImportarAsync(stream, string.IsNullOrWhiteSpace(competencia) ? null : competencia, cu.Sam);
 
             if (!res.Sucesso)
@@ -534,7 +536,8 @@ public static class AdminEndpoints
             var errArq = ValidarArquivo(arquivo);
             if (errArq is not null)
                 return Results.Json(new { erro = errArq }, statusCode: 400);
-            var errMagic = await ValidarMagicBytesAsync(arquivo!);
+            var upload = arquivo!;   // ValidarArquivo ja rejeitou null acima
+            var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
@@ -544,7 +547,7 @@ public static class AdminEndpoints
             if (ativa is null)
                 return Results.Json(new { erro = "Nenhuma competência ativa. Importe primeiro a planilha de extras." }, statusCode: 400);
 
-            using var stream = arquivo.OpenReadStream();
+            using var stream = upload.OpenReadStream();
             var res = await imp.ImportarAsync(stream, ativa.Id, cu.Sam);
 
             if (!res.Sucesso)

@@ -28,7 +28,7 @@ public sealed class FolhaImportacaoService(HeStore store, ILogger<FolhaImportaca
         FolhaImportResult importado;
         try
         {
-            importado = FolhaImportador.Importar(arquivo, competencia);
+            importado = FolhaImportador.Importar(arquivo, competencia, logger);
         }
         catch (Exception ex)
         {

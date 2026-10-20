@@ -1,5 +1,6 @@
 using System.Globalization;
 using ClosedXML.Excel;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Domain;
 
@@ -15,12 +16,12 @@ public static class FolhaImportador
         public int Evento = -1, Horas = -1, Valor = -1, MesComp = -1, AnoComp = -1;
     }
 
-    public static FolhaImportResult Importar(Stream xlsx, string? competenciaOverride = null)
+    public static FolhaImportResult Importar(Stream xlsx, string? competenciaOverride = null, ILogger? logger = null)
     {
         var res = new FolhaImportResult();
         using var wb = new XLWorkbook(xlsx);
 
-        var (ws, mapa) = LocalizarAba(wb);
+        var (ws, mapa) = LocalizarAba(wb, logger);
         if (ws == null || mapa == null)
         {
             res.Erros.Add("Aba da folha não encontrada (cabeçalhos CHAPA + DESC. EVENTO + VALOR EVENTO TOTAL).");
@@ -28,9 +29,9 @@ public static class FolhaImportador
             return res;
         }
 
-        var baseGestor = LerBaseGestor(wb);
+        var baseGestor = LerBaseGestor(wb, logger);
 
-        var (ano, mes) = LerCompetencia(ws, mapa);
+        var (ano, mes) = LerCompetencia(ws, mapa, logger);
         if (competenciaOverride is not null && TryParseCompetencia(competenciaOverride, out var oa, out var om))
         {
             ano = oa;
@@ -48,10 +49,10 @@ public static class FolhaImportador
 
         foreach (var linha in ws.RowsUsed().Skip(mapa.LinhaCabecalho))
         {
-            var chapa = TextoDe(linha.Cell(mapa.Chapa));
-            var nome = TextoDe(linha.Cell(mapa.Nome));
-            var secao = mapa.Secao > 0 ? TextoDe(linha.Cell(mapa.Secao)) : "";
-            var eventoBruto = TextoDe(linha.Cell(mapa.Evento));
+            var chapa = TextoDe(linha.Cell(mapa.Chapa), logger);
+            var nome = TextoDe(linha.Cell(mapa.Nome), logger);
+            var secao = mapa.Secao > 0 ? TextoDe(linha.Cell(mapa.Secao), logger) : "";
+            var eventoBruto = TextoDe(linha.Cell(mapa.Evento), logger);
             if (Texto.Norm(chapa) == "TOTAL" || Texto.Norm(nome) == "TOTAL") continue;
             if (chapa == "" && nome == "" && secao == "") continue;
             if (eventoBruto == "") continue;
@@ -60,9 +61,9 @@ public static class FolhaImportador
             if (evento == "OUTRO")
                 res.Avisos.Add($"Linha {linha.RowNumber()}: evento não reconhecido '{eventoBruto}'.");
 
-            var sup = mapa.Supervisor > 0 ? TextoDe(linha.Cell(mapa.Supervisor)) : "";
-            var ger = mapa.Gerencia > 0 ? TextoDe(linha.Cell(mapa.Gerencia)) : "";
-            var dir = mapa.Diretoria > 0 ? TextoDe(linha.Cell(mapa.Diretoria)) : "";
+            var sup = mapa.Supervisor > 0 ? TextoDe(linha.Cell(mapa.Supervisor), logger) : "";
+            var ger = mapa.Gerencia > 0 ? TextoDe(linha.Cell(mapa.Gerencia), logger) : "";
+            var dir = mapa.Diretoria > 0 ? TextoDe(linha.Cell(mapa.Diretoria), logger) : "";
             if ((sup == "" || ger == "" || dir == "") && baseGestor.TryGetValue(Texto.Norm(secao), out var cadeia))
             {
                 if (sup == "") sup = cadeia.Supervisor;
@@ -74,14 +75,14 @@ public static class FolhaImportador
             {
                 Chapa = chapa,
                 Nome = nome,
-                Funcao = mapa.Funcao > 0 ? TextoDe(linha.Cell(mapa.Funcao)) : "",
+                Funcao = mapa.Funcao > 0 ? TextoDe(linha.Cell(mapa.Funcao), logger) : "",
                 Secao = secao,
                 Supervisor = sup,
                 Gerencia = ger,
                 Diretoria = dir,
                 Evento = evento,
-                Horas = mapa.Horas > 0 ? DecimalDe(linha.Cell(mapa.Horas)) : 0m,
-                Valor = DecimalDe(linha.Cell(mapa.Valor)),
+                Horas = mapa.Horas > 0 ? DecimalDe(linha.Cell(mapa.Horas), logger) : 0m,
+                Valor = DecimalDe(linha.Cell(mapa.Valor), logger),
             });
         }
 
@@ -91,24 +92,24 @@ public static class FolhaImportador
         return res;
     }
 
-    private static (IXLWorksheet? ws, MapaColunas? mapa) LocalizarAba(XLWorkbook wb)
+    private static (IXLWorksheet? ws, MapaColunas? mapa) LocalizarAba(XLWorkbook wb, ILogger? logger = null)
     {
         foreach (var ws in wb.Worksheets)
         {
-            var (_, mapa) = MapearCabecalho(ws);
+            var (_, mapa) = MapearCabecalho(ws, logger);
             if (mapa != null) return (ws, mapa);
         }
         return (null, null);
     }
 
-    private static (int linha, MapaColunas? mapa) MapearCabecalho(IXLWorksheet ws)
+    private static (int linha, MapaColunas? mapa) MapearCabecalho(IXLWorksheet ws, ILogger? logger = null)
     {
         foreach (var r in ws.RowsUsed().Take(5))
         {
             var m = new MapaColunas { LinhaCabecalho = r.RowNumber() };
             foreach (var c in r.CellsUsed())
             {
-                var n = Texto.Norm(TextoDe(c));
+                var n = Texto.Norm(TextoDe(c, logger));
                 if (n == "") continue;
                 if (m.Chapa < 0 && n == "CHAPA") m.Chapa = c.Address.ColumnNumber;
                 else if (m.Nome < 0 && n == "NOME") m.Nome = c.Address.ColumnNumber;
@@ -128,19 +129,19 @@ public static class FolhaImportador
         return (0, null);
     }
 
-    private static (int ano, int mes) LerCompetencia(IXLWorksheet ws, MapaColunas m)
+    private static (int ano, int mes) LerCompetencia(IXLWorksheet ws, MapaColunas m, ILogger? logger = null)
     {
         if (m.MesComp < 0 || m.AnoComp < 0) return (0, 0);
         foreach (var linha in ws.RowsUsed().Skip(m.LinhaCabecalho))
         {
-            var mes = IntDe(linha.Cell(m.MesComp));
-            var ano = IntDe(linha.Cell(m.AnoComp));
+            var mes = IntDe(linha.Cell(m.MesComp), logger);
+            var ano = IntDe(linha.Cell(m.AnoComp), logger);
             if (mes is >= 1 and <= 12 && ano is >= 2000 and <= 2100) return (ano, mes);
         }
         return (0, 0);
     }
 
-    private static Dictionary<string, (string Supervisor, string Gerencia, string Diretoria)> LerBaseGestor(XLWorkbook wb)
+    private static Dictionary<string, (string Supervisor, string Gerencia, string Diretoria)> LerBaseGestor(XLWorkbook wb, ILogger? logger = null)
     {
         var mapa = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal);
         foreach (var ws in wb.Worksheets)
@@ -152,7 +153,7 @@ public static class FolhaImportador
             int cSec = -1, cSup = -1, cGer = -1, cDir = -1;
             foreach (var c in linhas[0].CellsUsed())
             {
-                var n = Texto.Norm(TextoDe(c));
+                var n = Texto.Norm(TextoDe(c, logger));
                 if (cSec < 0 && (n.StartsWith("SECAO") || n.Contains("CHAVE"))) cSec = c.Address.ColumnNumber;
                 else if (cSup < 0 && n.Contains("SUPERVISOR")) cSup = c.Address.ColumnNumber;
                 else if (cGer < 0 && n.Contains("GERENCIA")) cGer = c.Address.ColumnNumber;
@@ -162,12 +163,12 @@ public static class FolhaImportador
 
             foreach (var r in linhas.Skip(1))
             {
-                var sec = Texto.Norm(TextoDe(r.Cell(cSec)));
+                var sec = Texto.Norm(TextoDe(r.Cell(cSec), logger));
                 if (sec == "" || sec == "TOTAL" || mapa.ContainsKey(sec)) continue;
                 mapa[sec] = (
-                    cSup > 0 ? TextoDe(r.Cell(cSup)) : "",
-                    cGer > 0 ? TextoDe(r.Cell(cGer)) : "",
-                    cDir > 0 ? TextoDe(r.Cell(cDir)) : "");
+                    cSup > 0 ? TextoDe(r.Cell(cSup), logger) : "",
+                    cGer > 0 ? TextoDe(r.Cell(cGer), logger) : "",
+                    cDir > 0 ? TextoDe(r.Cell(cDir), logger) : "");
             }
         }
         return mapa;
@@ -196,7 +197,7 @@ public static class FolhaImportador
         return false;
     }
 
-    private static int IntDe(IXLCell c)
+    private static int IntDe(IXLCell c, ILogger? logger = null)
     {
         if (c.IsEmpty()) return 0;
         try
@@ -204,13 +205,17 @@ public static class FolhaImportador
             if (c.DataType == XLDataType.Number) return (int)Math.Round(c.GetDouble());
             return int.TryParse(c.GetString().Trim(), out var v) ? v : 0;
         }
-        catch
+        catch (Exception ex)
         {
+            // Fallback deliberado: célula ilegível vale 0. Debug (não Warning) porque uma
+            // planilha de folha traz muitas células mal formatadas — em Warning o log de
+            // produção viraria ruído a cada import.
+            logger?.LogDebug(ex, "Inteiro não-legível em {Row}x{Col}", c.Address.RowNumber, c.Address.ColumnNumber);
             return 0;
         }
     }
 
-    private static decimal DecimalDe(IXLCell c)
+    private static decimal DecimalDe(IXLCell c, ILogger? logger = null)
     {
         if (c.IsEmpty()) return 0m;
         try
@@ -222,8 +227,9 @@ public static class FolhaImportador
                 _ => 0m,
             };
         }
-        catch
+        catch (Exception ex)
         {
+            logger?.LogDebug(ex, "Decimal não-legível em {Row}x{Col}", c.Address.RowNumber, c.Address.ColumnNumber);
             return 0m;
         }
     }
@@ -238,7 +244,7 @@ public static class FolhaImportador
         return 0m;
     }
 
-    private static string TextoDe(IXLCell c)
+    private static string TextoDe(IXLCell c, ILogger? logger = null)
     {
         if (c.IsEmpty()) return "";
         try
@@ -251,8 +257,9 @@ public static class FolhaImportador
                 _ => c.GetString().Trim(),
             };
         }
-        catch
+        catch (Exception ex)
         {
+            logger?.LogDebug(ex, "Célula não-legível em {Row}x{Col}", c.Address.RowNumber, c.Address.ColumnNumber);
             return "";
         }
     }
