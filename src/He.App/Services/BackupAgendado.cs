@@ -1,15 +1,29 @@
 namespace He.App.Services;
 
 /// Backup consistente agendado (VACUUM INTO) com retenção, para o deploy sem sidecar.
-/// Config: Backup:IntervaloHoras (24), Backup:RetercaoDias (30), Backup:PrimeiraExecucaoMinutos (10).
+/// Config: Backup:IntervaloHoras (24), Backup:RetencaoDias (30), Backup:PrimeiraExecucaoMinutos (10).
+///
+/// `Backup:RetercaoDias` (com o typo herdado, "Reterção") continua aceito como chave legada:
+/// renomear sem fallback faria quem já tem a antiga no ambiente cair no default em silêncio.
 public sealed class BackupAgendado(IServiceScopeFactory scopeFactory, IConfiguration cfg, ILogger<BackupAgendado> log)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        var horas = Math.Max(1, cfg.GetValue("Backup:IntervaloHoras", 24));
-        var dias = Math.Max(1, cfg.GetValue("Backup:RetercaoDias", 30));
-        var primeira = Math.Max(1, cfg.GetValue("Backup:PrimeiraExecucaoMinutos", 10));
+        // ConfigSeguro e não GetValue<int>: estas três leituras ficam no topo do
+        // BackgroundService, fora de qualquer try. Um valor não-numérico aqui faria o
+        // serviço falhar, e o padrão do .NET 8+ (StopHost) derrubaria o painel inteiro —
+        // o app sairia do ar por causa de um erro de digitação numa variável de ambiente.
+        var horas = ConfigSeguro.Inteiro(cfg, 24, minimo: 1, out var avisoHoras,
+            "Backup:IntervaloHoras");
+        var dias = ConfigSeguro.Inteiro(cfg, 30, minimo: 1, out var avisoDias,
+            "Backup:RetencaoDias", "Backup:RetercaoDias");
+        var primeira = ConfigSeguro.Inteiro(cfg, 10, minimo: 1, out var avisoPrimeira,
+            "Backup:PrimeiraExecucaoMinutos");
+
+        foreach (var aviso in new[] { avisoHoras, avisoDias, avisoPrimeira })
+            if (aviso is not null)
+                log.LogWarning("Configuração de backup corrigida: {Aviso}", aviso);
 
         try { await Task.Delay(TimeSpan.FromMinutes(primeira), ct); }
         catch (OperationCanceledException) { return; }

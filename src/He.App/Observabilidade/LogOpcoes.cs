@@ -11,26 +11,10 @@ internal static class LogOpcoes
     internal const int RetencaoPadraoDias = 30;
 
     /// Retenção em dias, saneada. Valor ausente, não-numérico ou < 1 cai no default.
-    /// O Serilog exige retainedFileCountLimit >= 1 (lança na construção do sink), e
-    /// GetValue&lt;int&gt; lança em valor não-numérico — daí a leitura como string.
+    /// O Serilog exige retainedFileCountLimit >= 1 e lança na construção do sink, que roda
+    /// durante o build do host — por isso o valor nunca pode chegar lá bruto.
     internal static int RetencaoDias(IConfiguration cfg, out string? aviso)
-    {
-        aviso = null;
-        var bruto = cfg["Logs:RetencaoDias"];
-        if (string.IsNullOrWhiteSpace(bruto))
-            return RetencaoPadraoDias;
-        if (!int.TryParse(bruto.Trim(), out var dias))
-        {
-            aviso = $"Logs:RetencaoDias não é um número ('{bruto}') — usando {RetencaoPadraoDias}.";
-            return RetencaoPadraoDias;
-        }
-        if (dias < 1)
-        {
-            aviso = $"Logs:RetencaoDias deve ser >= 1 (recebido {dias}) — usando {RetencaoPadraoDias}.";
-            return RetencaoPadraoDias;
-        }
-        return dias;
-    }
+        => ConfigSeguro.Inteiro(cfg, RetencaoPadraoDias, minimo: 1, out aviso, "Logs:RetencaoDias");
 
     /// Garante que o diretório existe E aceita escrita. CreateDirectory sozinho não basta:
     /// um diretório que já existe sem permissão de escrita (volume read-only, UID errado)
