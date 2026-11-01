@@ -6,8 +6,6 @@ namespace He.App.Domain;
 
 public static class PlanilhaImportador
 {
-    private const string AbaMapa = "GESTORES POR SEÇÃO";
-    private const string AbaExtras = "EXTRAS";
     private static readonly string[] FormatosData =
     {
         "dd/MM/yyyy", "d/M/yyyy", "dd/MM/yyyy HH:mm", "dd/MM/yyyy HH:mm:ss",
@@ -22,8 +20,8 @@ public static class PlanilhaImportador
         };
         using var wb = new XLWorkbook(xlsx);
 
-        var wsMapa = wb.TryGetWorksheet(AbaMapa, out var m) ? m : null;
-        var wsExtras = wb.TryGetWorksheet(AbaExtras, out var e) ? e : null;
+        var wsExtras = EncontrarAbaExtras(wb, logger);
+        var wsMapa = EncontrarAbaMapa(wb, logger);
         if (wsMapa == null || wsExtras == null)
         {
             if (PareceFolha(wb, logger))
@@ -34,8 +32,8 @@ public static class PlanilhaImportador
             }
             else
             {
-                if (wsMapa == null) res.Erros.Add("Aba 'GESTORES POR SEÇÃO' ausente.");
-                if (wsExtras == null) res.Erros.Add("Aba 'EXTRAS' ausente.");
+                if (wsMapa == null) res.Erros.Add("Aba de mapa de gestores não encontrada.");
+                if (wsExtras == null) res.Erros.Add("Aba de horas extras não encontrada.");
             }
             res.Abortar = true;
             return res;
@@ -285,6 +283,76 @@ public static class PlanilhaImportador
             foreach (var dup in g.GroupBy(l => l.Data).Where(x => x.Count() > 1))
                 res.Erros.Add($"Invariante: chapa '{g.Key}' com mais de um lançamento em {dup.Key:dd/MM/yyyy} ({dup.Count()}x).");
         }
+    }
+
+    private static IXLWorksheet? EncontrarAbaExtras(XLWorkbook wb, ILogger? logger = null)
+    {
+        var norm = Texto.Norm("EXTRAS");
+
+        foreach (var ws in wb.Worksheets)
+        {
+            var wsNorm = Texto.Norm(ws.Name);
+            if (wsNorm == norm)
+            {
+                logger?.LogInformation("Aba de extras encontrada: {Name}", ws.Name);
+                return ws;
+            }
+        }
+
+        foreach (var ws in wb.Worksheets)
+        {
+            var wsNorm = Texto.Norm(ws.Name);
+            if (wsNorm.Contains("EXTRA"))
+            {
+                logger?.LogInformation("Aba de extras encontrada por padrão: {Name}", ws.Name);
+                return ws;
+            }
+        }
+
+        var primeiraAba = wb.Worksheets.FirstOrDefault(w => w.RowsUsed().Any());
+        if (primeiraAba != null)
+        {
+            logger?.LogWarning("Aba de extras não encontrada explicitamente, usando primeira aba: {Name}", primeiraAba.Name);
+            return primeiraAba;
+        }
+
+        return null;
+    }
+
+    private static IXLWorksheet? EncontrarAbaMapa(XLWorkbook wb, ILogger? logger = null)
+    {
+        var normGestores = Texto.Norm("GESTORES POR SEÇÃO");
+        var normMap = Texto.Norm("GESTORES");
+
+        foreach (var ws in wb.Worksheets)
+        {
+            var wsNorm = Texto.Norm(ws.Name);
+            if (wsNorm == normGestores)
+            {
+                logger?.LogInformation("Aba de mapa encontrada: {Name}", ws.Name);
+                return ws;
+            }
+        }
+
+        foreach (var ws in wb.Worksheets)
+        {
+            var wsNorm = Texto.Norm(ws.Name);
+            if (wsNorm.Contains("GESTOR") || wsNorm.Contains("MAPA"))
+            {
+                logger?.LogInformation("Aba de mapa encontrada por padrão: {Name}", ws.Name);
+                return ws;
+            }
+        }
+
+        var abas = wb.Worksheets.Where(w => w.RowsUsed().Any()).ToList();
+        if (abas.Count >= 2)
+        {
+            var segundaAba = abas[1];
+            logger?.LogWarning("Aba de mapa não encontrada explicitamente, usando segunda aba: {Name}", segundaAba.Name);
+            return segundaAba;
+        }
+
+        return null;
     }
 
     private static bool CadeiaDaLinhaDifere(SecaoDados s, string sup, string ger, string dir)
