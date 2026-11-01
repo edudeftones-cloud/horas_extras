@@ -120,7 +120,7 @@ TODO:
 #### O que é:
 Se o Dashboard disser "violação" e o cliente agir errado = responsabilidade sua.
 
-#### Regra:
+#### Regra Vigente (EC 141/2026):
 - NÃO pode dizer: "você está violando a lei"
 - NÃO pode dizer: "isso é irregular"
 - PODE dizer: "colaborador acionado 6+ dias (concentração a verificar)"
@@ -135,11 +135,12 @@ Se o Dashboard disser "violação" e o cliente agir errado = responsabilidade su
 ├─ Footer: "Para interpretação legal, consulte advogado"
 └─ Rodapé em TODA página/PDF
 
-Status: ✅ RESOLVIDO (V0 já tem vocabulário correto)
+Status: 🟡 PARCIALMENTE RESOLVIDO (V0 tem vocabulário, V1 precisa revisar)
 
 TODO:
-- [ ] Adicionar disclaimer em TODAS as páginas de V1
-- [ ] Revisar com revisor jurídico (validar linguagem)
+- [ ] Listar TODAS as páginas/telas de V1 que precisam disclaimer
+- [ ] Validar linguagem contra EC 141 (pesquisa de jurista)
+- [ ] Testar com casos reais: o que cliente entende?
 ```
 
 ---
@@ -277,31 +278,7 @@ TODO:
 
 ## 🟡 **BLOQUEADORES COMERCIAIS**
 
-### 1️⃣ **Revisor Jurídico para Validar Linguagem**
-
-#### O que é:
-Antes de vender, need validação jurídica de cada disclaimer.
-
-#### Bloqueador para V1:
-```
-⚠️ CRÍTICO: Sem aprovação jurídica, risco de responsabilidade
-├─ Tempo: 3-5 dias para revisor ler e validar
-├─ Custo: R$ 500-2k (consultoria legal)
-├─ Entrega: Documentos com aprovação jurídica
-└─ Prazo: Deve estar feito ANTES de publicar em Kiwify
-
-Status: ⏳ PENDENTE (dependente de Gate G0.2 do Cenário C)
-
-TODO:
-- [ ] Contatar revisor jurídico
-- [ ] Passar documentação do dashboard (screenshots)
-- [ ] Passar disclaimers de V1
-- [ ] Validar linguagem (está OK ou precisa ajuste?)
-```
-
----
-
-### 2️⃣ **Decisão: Vender em Kiwify/Hotmart vs. Direto**
+### 1️⃣ **Decisão: Vender em Kiwify/Hotmart vs. Direto**
 
 #### O que é:
 Onde vai vender o kit? Plataforma paga comissão.
@@ -325,7 +302,7 @@ TODO:
 
 ---
 
-### 3️⃣ **Teste Real com 3-5 Clientes Beta**
+### 2️⃣ **Teste Real com 3-5 Clientes Beta**
 
 #### O que é:
 Antes de lançar publicamente, need testar com clientes reais.
@@ -354,15 +331,15 @@ TODO:
 
 ### 🔴 **CRÍTICOS** (Bloqueiam completamente)
 1. ✅ EC 141 vigência (RESOLVIDO em V0)
-2. ✅ Responsabilidade civil & disclaimer (RESOLVIDO em V0)
-3. ⏳ Revisor jurídico validar V1 (Gate G0.2 — aguardando)
-4. 🔴 Teste com clientes beta (NÃO FEITO)
+2. 🟡 Responsabilidade civil & disclaimer (Parcialmente em V0, V1 precisa revisar)
+3. 🔴 Teste com clientes beta (NÃO FEITO)
 
 ### 🟡 **MÉDIOS** (Reduzem qualidade, mas não bloqueiam)
 1. ✅ DSR detecção (Parcialmente resolvido em V0)
 2. 🟡 Importador XLSX flexibilidade (6/8 = 75%)
 3. 🟡 Encargos por setor (Usar padrão 30%)
 4. 🟡 Compatibilidade navegadores (Usar Chrome)
+5. 🟡 Linguagem jurídica (validar contra EC 141 vigente)
 
 ### 🟢 **BAIXOS** (Melhorias, não bloqueadores)
 1. White-label multi-tenant (Usar Solução 1 = simples)
@@ -376,13 +353,15 @@ TODO:
 
 ```
 ESSENCIAL (bloqueia S1):
-[ ] Revisor jurídico aprova linguagem de V0 (Gate G0.2)
 [ ] V0 validado com 3+ diagnósticos pagos (Gate G4)
+[ ] Pesquisa jurídica: validar 5 achados legais contra EC 141 vigente
+[ ] Linguagem de V1: revisar contra EC 141 (evitar palavras proibidas)
 
 RECOMENDADO (melhora S1-S4):
 [ ] Pesquisar formatos XLSX de 10+ sistemas diferentes
 [ ] Criar tabela de encargos por setor
 [ ] Contatar 3-5 clientes beta (prontos para testar)
+[ ] Estudo: acordos coletivos por setor (bancários, saúde, TI, etc)
 
 PODE DEIXAR PRA DEPOIS:
 [ ] Decisão Kiwify vs Hotmart (fazer em S4)

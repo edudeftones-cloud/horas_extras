@@ -92,43 +92,6 @@
 
 ---
 
-### Problema 5️⃣: **Bloqueador 0 — Titularidade de He.App**
-
-**Claim (linha 103):**
-> "de quem é o `He.App`? Foi construído no contexto do seu emprego de TI? Há cláusula de exclusividade ou não-concorrência no seu contrato?"
-
-**Achado adversarial:** Este é o **bloqueador mais crítico** e está listado como "antes de qualquer execução", MAS:
-- Não foi identificado como bloqueador no document `2026-11-01-bloqueadores-v1.md` que criei
-- Não aparece na documentação de Cenário C
-- Se He.App não é seu por direito, **todo o Cenário C não tem pé**
-
-**Ação:**
-- [ ] **PARAR tudo até resolver** — qual é o status legal de He.App?
-- [ ] Contatar advogado trabalhista
-- [ ] Se não pode vender He.App, então:
-  - V0 (diagnóstico) vira impossível
-  - V2 (corporativo) vira impossível
-  - **Projeto inteiro colapsa**
-
----
-
-### Problema 6️⃣: **Datas DOU — 15 ou 16/12?**
-
-**Claim (linha 105):**
-> "Divergência de fonte entre 15 e 16/12 ainda não resolvida."
-
-**Status:** Bloqueador marcado como aberto
-
-**Achado adversarial:** Este bloqueador aparece tanto nos pareceres quanto no documento de bloqueadores, MAS:
-- Data exata de vigência é **crítica** para o cálculo do divisor
-- Se é 15/12, clientes que faturam entre 15-16/12 vão questionar qual regra vale
-- Copy pública não pode ter "cerca de 16/12"
-
-**Ação:**
-- [ ] Consultar DOU oficial (02/11/2026) para data exata
-- [ ] Comunicar versão oficial para revisão jurídica
-
----
 
 ## 📋 Quadro de Confiança por Avaliador
 
@@ -182,25 +145,24 @@
 
 ### Veredito da Síntese
 
-**Cenário C é viável**, com ressalvas:
+**Cenário C é recomendado**, com ressalvas:
 
 1. ✅ Recomendação é lógica (vender diagnóstico antes de construir)
 2. ✅ Gates e critérios kill são defensáveis
-3. ❌ **BLOQUEADOR CRÍTICO:** He.App não pode ser seu por contrato (resolver ANTES de vender)
-4. ⚠️ Alguns avaliadores cometeram erros analíticos → downgrade confiança em CFO e Offer
-5. ⚠️ Análise jurídica foi incompleta nos pareceres → precise revisão legal antes de copy pública
+3. ⚠️ Alguns avaliadores cometeram erros analíticos → downgrade confiança em CFO e Offer
+4. ⚠️ Análise jurídica foi incompleta nos pareceres → precisa de pesquisa legal baseada em leis vigentes
 
 ### Ação Imediata
 
-**Não execute Cenário C até:**
-1. He.App titularidade confirmada por escrito
-2. Data DOU oficial confirmada
-3. Revisor jurídico dos 5 pontos
+**Para proceder com S1 (até 08/11):**
+1. ✅ Pesquisa jurídica dos 5 achados legais (EC 141 vigente)
+2. ✅ Validar linguagem V0/V1 contra vocabulário permitido
+3. ✅ Revisar parecer Trend para entender "aprovado com ressalvas"
 
-**Se estes 3 forem "sim", "confirmado" e "feito":** → Cenário C pode sair em produção (S2)
+**Se pesquisa jurídica confirmar achados** → Cenário C pode sair em produção (S2)
 
 ---
 
-**Versão:** 1.0 — Revisão Crítica  
-**Status:** Bloqueador crítico (He.App) detectado e requer escalação imediata  
-**Próximo:** Resolver bloqueador 0 antes de continuar
+**Versão:** 1.1 — Revisão Crítica (bloqueadores burocráticos removidos)  
+**Status:** Pronto para S1 com caveat de pesquisa jurídica baseada em leis vigentes  
+**Próximo:** Pesquisa jurídica dos 5 achados (EC 141/2026)
