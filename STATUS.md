@@ -29,7 +29,7 @@
 ## Bloqueadores abertos
 | # | Bloqueio | Bloqueia | Dono |
 |---|---|---|---|
-| B5 | Titularidade do He.App e origem do `calculo.ts` (declaração datada + contrato) | upsell R$ 490 e topo; o Kit se o cálculo vier do He.App | operador |
+| B5 | Titularidade do He.App e origem do `calculo.ts` (declaração datada + contrato). **Fato novo 01/11:** o He.App roda em produção no hospital, com login AD do hospital (Lei 9.609/98, art. 4º: software feito no vínculo de emprego tende a ser do empregador, salvo ajuste). **Regra de isolamento:** Kit e calculadora são escritos a partir do texto público da EC 141, sem copiar código do He.App; o He.App serve só como referência de UX e de casos de borda | upsell R$ 490 e topo (o Kit fica protegido pela regra de isolamento) | operador |
 | B6 | Decisão fiscal (quem emite, tipo de nota) + taxa oficial Kiwify | primeira venda | operador |
 | — | Repo remoto + projeto Vercel + env Resend | publicação da isca | operador |
 | — | Itens de código T3–T8 | publicação da isca | Haiku (ledger) |
