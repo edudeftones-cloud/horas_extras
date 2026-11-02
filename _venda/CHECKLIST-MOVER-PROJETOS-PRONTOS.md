@@ -122,8 +122,8 @@
 ### Legal
 - [x] Rodapé do diagnóstico (sem parecer legal)
 - [x] Vocabulário validado (não usar: "violação", "infração", etc)
-- [x] LGPD compliance (zero upload na nuvem)
-- [ ] Revisor jurídico aprovou (Gate G0 requisito)
+- [ ] Tratamento de dados pessoais revisado por revisor jurídico (pendente)
+- [ ] Revisão por revisor jurídico (Gate G0 requisito, ainda não realizada)
 
 ### Dados
 - [x] Sem PII em logs públicos
@@ -288,7 +288,7 @@ Um projeto está 100% pronto para `_projetos_prontos` quando:
 3. ✅ **Documentado completo** — Alguém consegue vender sem você
 4. ✅ **Validado com clientes** — Feedback positivo
 5. ✅ **Operacionalmente escalável** — Processo < 6h/diagnóstico
-6. ✅ **Legalmente seguro** — Revisor jurídico aprovou
+6. ⏳ **Revisão jurídica** — pendente (Gate G0)
 7. ✅ **Pronto para iterar** — Sabe o que fazer em 2027
 
 ---

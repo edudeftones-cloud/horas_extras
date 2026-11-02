@@ -152,7 +152,7 @@ Cenário 2 (2027): 40h (divisor 200)
 
 Simulação operacional:
 - Se manter 6 dias/semana: impacto automático ↑
-- Se reduzir para 5 dias: impacto reduz 20-30%
+- Se reduzir para 5 dias: recalcular com a nova escala (percentual de redução ainda não medido)
 ```
 
 #### Bloco 4: Próximos Passos

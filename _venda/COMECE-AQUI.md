@@ -33,7 +33,7 @@ Este arquivo é o seu **guia de 5 minutos** para começar.
 ### 1️⃣ Contate um Revisor Jurídico
 Envie para revisor jurídico validar:
 - Rodapé do diagnóstico (que não é parecer legal)
-- LGPD compliance (dados não saem da máquina)
+- Tratamento dos dados pessoais, incluindo o envio do arquivo de ponto (a validar)
 
 **Prazo:** Até amanhã (02/11)
 

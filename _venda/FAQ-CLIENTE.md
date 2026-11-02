@@ -24,11 +24,13 @@ Horas acima de 44h/semana = Horas extras (50% ou 100% adicional)
 
 Se o divisor cai de 220 para 210:
 - Mesma quantidade de horas extras
-- Mas custam **mais caro** (5% de aumento automático)
+- Mas custam **mais caro** (+4,76% sobre o valor da hora: divisor 220 → 210)
 
 Exemplo: 10h de HE por semana
 - **Hoje:** Custam R$ 500 (220h = divisor)
-- **16/12:** Mesmas 10h = R$ 525 (210h = divisor) → +R$ 25/semana
+- **16/12:** Mesmas 10h ≈ R$ 524 (210h = divisor) → +R$ 24/semana
+
+Depois, na 2ª fase (16/12/2027), o divisor vai a 200h: +10% cumulativo contra o divisor de 220h.
 
 ---
 
@@ -71,10 +73,9 @@ Para temas legais (acordo coletivo, regime especial, 12x36), consulte seu juríd
 - Apenas PONTO (não salário, não folha, não dados sensíveis)
 - Chapa/código do colaborador (não CPF)
 
-**O que NÃO enviamos:**
-- Nada sai do seu computador
-- Você controla todos os dados
-- 100% LGPD compliant
+**Tratamento dos dados:**
+- O arquivo é usado somente para gerar o diagnóstico do período informado
+- Você recebe o relatório e decide o que fazer com ele (ver item 9)
 
 ---
 
@@ -82,7 +83,7 @@ Para temas legais (acordo coletivo, regime especial, 12x36), consulte seu juríd
 
 **R:**
 - Recebimento do arquivo: hoje
-- Primeira análise: 24h
+- Primeira análise: prazo confirmado na call
 - Relatório PDF: 48h
 - Call agendada: até 7 dias
 
@@ -107,17 +108,12 @@ Para temas legais (acordo coletivo, regime especial, 12x36), consulte seu juríd
 **R:** SIM.
 - Ajuste grátis se for erro nosso
 - Reembolso 100% se arquivo for inválido
-- Validade: até nova mudança legislativa
 
 ---
 
 ### 9. Vocês compartilham dados com terceiros?
 
-**R:** NUNCA.
-- Relatório é só seu
-- Não enviamos para nuvem
-- Não compartilhamos com governo, sindicatos, etc
-- LGPD 100% (art. 6º, finalidade específica)
+**R:** O relatório é entregue só para você. O arquivo é usado somente para gerar o diagnóstico do período informado (finalidade específica).
 
 ---
 
@@ -155,7 +151,7 @@ A EC 141, art. 4º diz: "Jornada ≤ 40h = sem redução, sem impacto"
 
 Seu impacto = 0.
 
-**Não recomendamos** contratar diagnóstico neste caso. Economize os R$ 490.
+**Não recomendamos** contratar diagnóstico neste caso.
 
 ---
 

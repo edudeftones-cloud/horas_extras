@@ -24,7 +24,7 @@ Serviço de diagnóstico executivo do impacto financeiro da Emenda Constituciona
 ❌ Parecer jurídico (não somos advogados)  
 ❌ Consultoria operacional (fora escopo)  
 ❌ Dados de folha de pagamento (você envia somente ponto)  
-❌ Conformidade LGPD (dados não saem da sua máquina)  
+❌ Avaliação jurídica do tratamento de dados pessoais (LGPD)  
 
 ---
 
@@ -33,7 +33,7 @@ Serviço de diagnóstico executivo do impacto financeiro da Emenda Constituciona
 | Item | Prazo |
 |------|-------|
 | Recebimento do arquivo | Hoje |
-| Análise inicial | 24h |
+| Análise inicial | Prazo confirmado na call |
 | Relatório PDF | 48h |
 | Call agendada | Até 7 dias |
 
@@ -49,11 +49,9 @@ Serviço de diagnóstico executivo do impacto financeiro da Emenda Constituciona
 - Quantidade de colaboradores
 - Período em análise (mês específico)
 
-**O que NOT enviamos:**
-- Dados nunca saem do computador do Eduardo
-- Zero upload em cloud
-- Zero compartilhamento com terceiros
-- LGPD compliance 100%
+**Tratamento dos dados:**
+- O arquivo é usado somente para gerar o diagnóstico do período informado
+- O relatório é entregue só para você (ver item 4 de Condições)
 
 ---
 
@@ -89,11 +87,10 @@ Se aceita a proposta:
 
 ---
 
-## 7. Garantia
+## 7. Ajuste e reembolso
 
 ✅ Se o arquivo for inválido → reembolso 100%  
 ✅ Se a análise tiver erros → ajuste grátis  
-✅ Validade: relatório é válido até nova mudança legislativa  
 
 ---
 
