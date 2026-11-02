@@ -35,7 +35,7 @@
 
       // Criar <script> dinâmico que carrega dados_painel.js
       const script = document.createElement('script');
-      script.src = './02_processados/dados_painel.js';
+      script.src = './dados_painel.js';
 
       script.onload = function() {
         if (window.PAINEL_DATA) {
