@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Choque 5x2 por Setor · Demonstração com dados fictícios</title>
+<style>
+  :root {
+    --bg: #0A0A0A;
+    --surface: #141414;
+    --surface-2: #1C1C1C;
+    --borda: #2A2A2A;
+    --texto: #F5F5F5;
+    --texto-suave: #B3B3B3;
+    --acento: #F97316;
+    --acento-tinta: #0A0A0A;
+    --neutro: #94A3B8;
+    --f-display: "Bricolage Grotesque", Inter, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    --f-ui: Inter, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    --f-mono: "Space Mono", ui-monospace, Consolas, "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--texto);
+    font-family: var(--f-ui);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  h1, h2, h3 { font-family: var(--f-display); line-height: 1.15; margin: 0; }
+  h1 { font-size: clamp(1.9rem, 6vw, 2.8rem); font-weight: 800; }
+  h2 { font-size: 1.25rem; font-weight: 700; }
+  h3 { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.4rem; }
+  p { margin: 0 0 0.75rem; }
+
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 1rem; }
+
+  .aviso-topo {
+    background: var(--acento);
+    color: var(--acento-tinta);
+    font-weight: 700;
+    text-align: center;
+    padding: 0.6rem 1rem;
+    font-size: 0.95rem;
+  }
+
+  .cabecalho { padding: 1.5rem 0 0.5rem; }
+  .kicker {
+    font-family: var(--f-mono);
+    font-size: 0.8rem;
+    color: var(--texto-suave);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.5rem;
+  }
+  .sub { color: var(--texto-suave); max-width: 60ch; margin-top: 0.75rem; }
+
+  section {
+    background: var(--surface);
+    border: 1px solid var(--borda);
+    border-radius: 16px;
+    padding: 1.25rem;
+    margin: 1rem 0;
+  }
+
+  .rotulo {
+    font-family: var(--f-mono);
+    font-size: 0.8rem;
+    color: var(--texto-suave);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 400;
+    margin-bottom: 0.75rem;
+  }
+
+  .heroi { text-align: left; }
+  .numero-heroi {
+    font-family: var(--f-display);
+    font-weight: 900;
+    font-size: clamp(2.6rem, 10vw, 5rem);
+    line-height: 1;
+    color: var(--acento);
+    margin: 0.25rem 0 0.75rem;
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+  }
+  .numero-heroi .cifra { font-size: 0.5em; vertical-align: top; margin-right: 0.15em; }
+  .numero-heroi .unidade { font-size: 0.3em; color: var(--texto); font-weight: 700; margin-left: 0.3em; }
+  .equiv { color: var(--texto-suave); }
+
+  .grade-divisor { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+  .bloco-chave {
+    background: var(--surface-2);
+    border: 1px solid var(--borda);
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+  }
+  .bloco-chave .valor {
+    font-family: var(--f-display);
+    font-weight: 800;
+    font-size: 2rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+  .bloco-chave .valor.destaque { color: var(--acento); }
+  .bloco-chave .legenda { color: var(--texto-suave); font-size: 0.9rem; }
+  .bloco-chave .rotulo { margin-bottom: 0.35rem; }
+
+  .tabela-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.95rem;
+  }
+  caption {
+    text-align: left;
+    color: var(--texto-suave);
+    font-size: 0.9rem;
+    padding-bottom: 0.5rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 0.6rem 0.5rem;
+    border-bottom: 1px solid var(--borda);
+    white-space: nowrap;
+  }
+  th { color: var(--texto-suave); font-weight: 600; font-size: 0.85rem; }
+  thead th { white-space: normal; vertical-align: bottom; }
+  td.num, th.num { text-align: right; }
+  tfoot td { font-weight: 700; border-bottom: none; }
+  tfoot td.impacto { color: var(--acento); }
+
+  .grafico-wrap { margin-bottom: 1rem; }
+  .grafico { width: 100%; height: auto; display: block; }
+
+  .nota { color: var(--texto-suave); font-size: 0.9rem; margin-top: 0.75rem; }
+  .destaque-texto { color: var(--texto); font-weight: 600; }
+
+  .cards { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--borda);
+    border-radius: 12px;
+    padding: 1.1rem;
+    margin: 0;
+  }
+  .selo {
+    font-family: var(--f-mono);
+    font-size: 0.75rem;
+    color: var(--texto-suave);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.5rem;
+  }
+  .preco {
+    font-family: var(--f-display);
+    font-weight: 800;
+    font-size: 1.75rem;
+    font-variant-numeric: tabular-nums;
+    margin: 0.75rem 0;
+  }
+  .btn {
+    display: inline-block;
+    font: inherit;
+    font-weight: 700;
+    background: #2A2A2A;
+    color: var(--texto-suave);
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+    padding: 0.6rem 0.9rem;
+    cursor: not-allowed;
+  }
+
+  .rodape {
+    margin-top: 1.5rem;
+    border-top: 1px solid var(--borda);
+    color: var(--texto-suave);
+    font-size: 0.9rem;
+  }
+  .rodape .wrap { padding-top: 1.5rem; padding-bottom: 2.5rem; }
+  .rodape p { margin-bottom: 0.4rem; }
+
+  :focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+
+  @media (min-width: 720px) {
+    section { padding: 1.75rem; }
+    .grade-divisor { grid-template-columns: repeat(3, 1fr); }
+    .cards { grid-template-columns: 1fr 1fr; }
+    .grade-setores { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1.5rem; align-items: start; }
+  }
+</style>
+</head>
+<body>
+
+<div class="aviso-topo" role="note">Dados fictícios para demonstração. Nenhum nome, CPF ou dado real.</div>
+
+<div class="wrap">
+  <header class="cabecalho">
+    <p class="kicker">Kit · demonstração</p>
+    <h1>Choque 5x2 por Setor</h1>
+    <p class="sub">Quanto a mudança de jornada pode mudar o custo das horas extras, setor por setor. Visão agregada: sem nomes e sem dados individuais.</p>
+  </header>
+
+  <main>
+    <section class="heroi" aria-labelledby="titulo-heroi">
+      <h2 id="titulo-heroi" class="rotulo">Custo adicional estimado com a jornada de 42h (a partir de 16/12/2026)</h2>
+      <p class="numero-heroi"><span class="cifra">R$</span>108.000<span class="unidade">por ano</span></p>
+      <p class="equiv">Equivale a R$ 9.000 por mês, sobre um gasto mensal estimado de R$ 189.000 com horas extras (dados fictícios).</p>
+    </section>
+
+    <section aria-labelledby="titulo-divisor">
+      <h2 id="titulo-divisor" class="rotulo">Divisor da hora</h2>
+      <div class="grade-divisor">
+        <div class="bloco-chave">
+          <p class="rotulo">Hoje · 44h semanais</p>
+          <p class="valor">220</p>
+          <p class="legenda">Divisor atual usado no cálculo da hora.</p>
+        </div>
+        <div class="bloco-chave">
+          <p class="rotulo">Após 16/12/2026 · 42h</p>
+          <p class="valor destaque">210</p>
+          <p class="legenda">Valor da hora sobe <strong>+4,76%</strong> (220 ÷ 210 − 1).</p>
+        </div>
+        <div class="bloco-chave">
+          <p class="rotulo">Após 16/12/2027 · 40h</p>
+          <p class="valor">200</p>
+          <p class="legenda">Valor da hora sobe <strong>+10,0%</strong> em relação ao divisor de hoje (220).</p>
+        </div>
+      </div>
+      <p class="nota">Jornada já de 40h ou menos: choque zero (art. 4º).</p>
+    </section>
+
+    <section aria-labelledby="titulo-setores">
+      <h2 id="titulo-setores" class="rotulo">Impacto mensal por setor (fictício)</h2>
+      <div class="grade-setores">
+        <div class="grafico-wrap">
+          <svg class="grafico" viewBox="0 0 400 256" role="img" aria-labelledby="svg-titulo svg-desc" focusable="false">
+            <title id="svg-titulo">Impacto mensal por setor, em reais</title>
+            <desc id="svg-desc">Barras horizontais. Produção R$ 4.000. Logística R$ 2.500. Atendimento R$ 1.500. Administrativo R$ 1.000. Total R$ 9.000 por mês. Dados fictícios.</desc>
+
+            <text x="0" y="26" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" fill="#F5F5F5">Produção</text>
+            <text x="400" y="26" text-anchor="end" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" font-weight="700" fill="#F5F5F5">R$ 4.000</text>
+            <rect x="0" y="36" width="340" height="22" rx="4" fill="#F97316"/>
+
+            <text x="0" y="88" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" fill="#F5F5F5">Logística</text>
+            <text x="400" y="88" text-anchor="end" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" font-weight="700" fill="#F5F5F5">R$ 2.500</text>
+            <rect x="0" y="98" width="213" height="22" rx="4" fill="#94A3B8"/>
+
+            <text x="0" y="150" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" fill="#F5F5F5">Atendimento</text>
+            <text x="400" y="150" text-anchor="end" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" font-weight="700" fill="#F5F5F5">R$ 1.500</text>
+            <rect x="0" y="160" width="128" height="22" rx="4" fill="#94A3B8"/>
+
+            <text x="0" y="212" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" fill="#F5F5F5">Administrativo</text>
+            <text x="400" y="212" text-anchor="end" font-family="Inter, system-ui, Arial, sans-serif" font-size="16" font-weight="700" fill="#F5F5F5">R$ 1.000</text>
+            <rect x="0" y="222" width="85" height="22" rx="4" fill="#94A3B8"/>
+          </svg>
+          <p class="nota">Produção concentra <span class="destaque-texto">44%</span> do impacto mensal do conjunto (R$ 4.000 de R$ 9.000).</p>
+        </div>
+
+        <div class="tabela-wrap">
+          <table>
+            <caption>Gasto e impacto mensal por setor (dados fictícios, sem identificação de pessoas)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Setor</th>
+                <th scope="col" class="num">Colaboradores</th>
+                <th scope="col" class="num">Gasto mensal com HE</th>
+                <th scope="col" class="num">Impacto mensal (+4,76%)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Produção</th>
+                <td class="num">120</td>
+                <td class="num">R$ 84.000</td>
+                <td class="num">R$ 4.000</td>
+              </tr>
+              <tr>
+                <th scope="row">Logística</th>
+                <td class="num">75</td>
+                <td class="num">R$ 52.500</td>
+                <td class="num">R$ 2.500</td>
+              </tr>
+              <tr>
+                <th scope="row">Atendimento</th>
+                <td class="num">48</td>
+                <td class="num">R$ 31.500</td>
+                <td class="num">R$ 1.500</td>
+              </tr>
+              <tr>
+                <th scope="row">Administrativo</th>
+                <td class="num">27</td>
+                <td class="num">R$ 21.000</td>
+                <td class="num">R$ 1.000</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Total</td>
+                <td class="num">270</td>
+                <td class="num">R$ 189.000</td>
+                <td class="num impacto">R$ 9.000</td>
+              </tr>
+            </tfoot>
+          </table>
+          <p class="nota">Cálculo simplificado: impacto = gasto mensal com HE ÷ 21 (equivale a 220 ÷ 210 − 1 = 4,76%). Não inclui DSR, reflexos, 13º salário nem encargos.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="titulo-proximos">
+      <h2 id="titulo-proximos" class="rotulo">Próximos passos (apenas cards de apresentação)</h2>
+      <div class="cards">
+        <article class="card">
+          <p class="selo">Complemento da compra</p>
+          <h3>Planilha mensal por setor</h3>
+          <p>Acompanhe o gasto com horas extras por setor, mês a mês, com as mesmas regras do relatório.</p>
+          <p class="preco">R$ 19</p>
+          <button type="button" class="btn" disabled>Indisponível nesta demonstração</button>
+        </article>
+        <article class="card">
+          <p class="selo">Depois do relatório</p>
+          <h3>Diagnóstico</h3>
+          <p>O kit mostra quanto. O diagnóstico mostra quem, dentro dos setores de maior impacto.</p>
+          <p class="preco">R$ 490</p>
+          <button type="button" class="btn" disabled>Indisponível nesta demonstração</button>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="rodape">
+  <div class="wrap">
+    <p>Simulação informativa. Não constitui parecer jurídico.</p>
+    <p>Dados fictícios para demonstração.</p>
+  </div>
+</footer>
+
+</body>
+</html>
