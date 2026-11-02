@@ -1,3 +1,5 @@
+> ⛔ **SUPERADO EM 01/11/2026 — NÃO EXECUTAR.** Fonte única da verdade: `STATUS.md` na raiz do projeto. Mantido como histórico.
+
 # 🚀 Plano V1 Acelerado 2027 — Com EC 141 Completa desde o Início
 
 **Data:** 01/11/2026  

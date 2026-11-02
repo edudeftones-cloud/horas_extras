@@ -1,3 +1,5 @@
+> ⛔ **SUPERADO EM 01/11/2026 — NÃO EXECUTAR.** Fonte única da verdade: `STATUS.md` na raiz do projeto. Mantido como histórico.
+
 # 🚀 4 Sprints — Dashboard + Skill (V1 Produto Escalável)
 
 **Base:** Plano original do produto low-ticket (2026-11-01)  

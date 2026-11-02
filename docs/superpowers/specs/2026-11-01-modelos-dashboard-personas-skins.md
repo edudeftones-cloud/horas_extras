@@ -1,3 +1,5 @@
+> ⛔ **SUPERADO EM 01/11/2026 — NÃO EXECUTAR.** Fonte única da verdade: `STATUS.md` na raiz do projeto. Mantido como histórico.
+
 # 📊 Modelos de Dashboard V1 — 4 Personas × 4 Skins
 
 **Data:** 01/11/2026  

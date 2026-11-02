@@ -1,3 +1,5 @@
+> ⛔ **SUPERADO EM 01/11/2026 — NÃO EXECUTAR.** Fonte única da verdade: `STATUS.md` na raiz do projeto. Mantido como histórico.
+
 # 📦 Versões do Produto — Roadmap Completo
 
 **Objetivo:** Documentar todas as versões que existirão desde agora até 2027.

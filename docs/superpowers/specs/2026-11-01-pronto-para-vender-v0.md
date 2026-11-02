@@ -1,3 +1,5 @@
+> ⛔ **SUPERADO EM 01/11/2026 — NÃO EXECUTAR.** Fonte única da verdade: `STATUS.md` na raiz do projeto. Mantido como histórico.
+
 # ✅ Pronto para Vender V0 — Checklist Executivo
 
 **Data:** 01/11/2026  

@@ -1,3 +1,5 @@
+> ⛔ **SUPERADO EM 01/11/2026 — NÃO EXECUTAR.** Fonte única da verdade: `STATUS.md` na raiz do projeto. Mantido como histórico.
+
 # Status do Projeto — Diagnóstico de Hora Extra
 
 **Data:** 01/11/2026 14h  

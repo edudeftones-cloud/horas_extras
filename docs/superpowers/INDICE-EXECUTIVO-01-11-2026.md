@@ -1,3 +1,5 @@
+> ⛔ **SUPERADO EM 01/11/2026 — NÃO EXECUTAR.** Fonte única da verdade: `STATUS.md` na raiz do projeto. Mantido como histórico.
+
 # 📑 Índice Executivo — Tudo Pronto (01/11/2026)
 
 **Status:** ✅ 100% documentado, planejado, pronto para começar  
