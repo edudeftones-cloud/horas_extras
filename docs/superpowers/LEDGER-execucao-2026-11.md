@@ -28,3 +28,10 @@
 - 01/11 21:45 — T2 feita pelo Opus via git (restauração, sem programação). Remendos guardados em `stash@{0}`.
 - 01/11 21:50 — `haiku-implementer` criado em `.claude/agents/`; só carrega após reiniciar a sessão. T3–T8 aguardam.
 - Nota: calculadora usa **Preact**; shadcn/ui é React+Radix → avaliar shadcn só no build do Kit (se feito em React), não na isca.
+
+## PONTO DE RETOMADA (01/11/2026, fim da sessão)
+- Repo horas_extras: limpo. Último commit `18381a8` (isolamento Kit x He.App).
+- Repo calculadora-ec141: limpo em `f39cd43` (versão canônica b40bb5a, 66/66 testes, e2e 5/5).
+- Stash `stash@{0}` na calculadora ("remendos-sessao-2026-11-01"): remendos antigos, NÃO aplicar. Descartar só com aprovação do operador.
+- Próximo passo: T3 (origem + consentimento), com `haiku-implementer`, uma tarefa por vez, com revisão do orquestrador antes da próxima.
+- Pendências do operador: preço R$ 67 e meta de 15/11; titularidade (B5); fiscal e taxa Kiwify (B6); repo GitHub + Vercel + Resend; entrevistas.
