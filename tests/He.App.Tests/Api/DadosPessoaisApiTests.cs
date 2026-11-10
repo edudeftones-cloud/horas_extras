@@ -13,6 +13,7 @@ using He.App.Identity;
 using He.App.Tests.Fakes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -800,25 +801,105 @@ public class DadosPessoaisApiTests
     {
         var dir = Path.Combine(Path.GetTempPath(), "he-pragma-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        try
+        var opts = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite("Data Source=" + Path.Combine(dir, "pragma.db"))
+            .AddInterceptors(new PragmaConnectionInterceptor())
+            .Options;
+
+        await using (var db = new AppDbContext(opts))
         {
-            var opts = new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite("Data Source=" + Path.Combine(dir, "pragma.db"))
-                .AddInterceptors(new PragmaConnectionInterceptor())
-                .Options;
-            await using var db = new AppDbContext(opts);
             await db.Database.OpenConnectionAsync();
             using var cmd = db.Database.GetDbConnection().CreateCommand();
             cmd.CommandText = "PRAGMA secure_delete";
             Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
         }
-        finally
-        {
-            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
-        }
+
+        // Libera as conexões do pool antes de apagar o diretório (o arquivo fica travado no Windows).
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(dir, recursive: true);
+    }
+
+    // Com a flag desligada, antiforgery e validação rodam ANTES do registro: pedido sem token
+    // válido ou malformado não pode deixar rastro na trilha.
+    [Fact]
+    public async Task Pedido_com_flag_desligada_sem_antiforgery_nao_registra_nada()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false);
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonSemXsrfAsync("/api/admin/dados/anonimizar",
+            new { chapa = ChapaTitular, motivo = "pedido" });
+
+        Assert.Equal(400, (int)r.StatusCode);
+        Assert.Contains("antiforgery", await r.Content.ReadAsStringAsync());
+        await AssertSemPedidoRegistradoAsync(host.Factory);
+    }
+
+    [Fact]
+    public async Task Pedido_com_flag_desligada_com_token_invalido_nao_registra_nada()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false);
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonComTokenAsync("/api/admin/dados/anonimizar",
+            new { chapa = ChapaTitular, motivo = "pedido" }, "token-invalido");
+
+        Assert.Equal(400, (int)r.StatusCode);
+        Assert.Contains("antiforgery", await r.Content.ReadAsStringAsync());
+        await AssertSemPedidoRegistradoAsync(host.Factory);
+    }
+
+    [Fact]
+    public async Task Pedido_com_flag_desligada_e_entrada_invalida_nao_registra_nada()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false);
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        // Nem sam nem chapa: entrada inválida, 400 antes do registro.
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar", new { motivo = "pedido" });
+
+        Assert.Equal(400, (int)r.StatusCode);
+        await AssertSemPedidoRegistradoAsync(host.Factory);
+    }
+
+    // Identificador vem do operador: `;` e quebras de linha quebrariam o formato chave=valor
+    // da trilha, e um valor enorme inflaria a linha. Sai limpo e com tamanho limitado.
+    [Fact]
+    public async Task Pedido_sanitiza_identificadores_antes_de_gravar_na_trilha()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false);
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var samHostil = "x;chapa=999\r\n" + new string('a', 100);
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar",
+            new { sam = samHostil, motivo = "pedido" });
+        Assert.Equal(503, (int)r.StatusCode);
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pedido = Assert.Single(await db.AuditoriaAdmin
+            .Where(a => a.Acao == "lgpd-eliminacao-pedido").ToListAsync());
+        // "x;chapa=999\r\n" perde ';', CR e LF -> "xchapa=999" (10) + 'a' repetido até 64 caracteres.
+        var esperado = "sam=xchapa=999" + new string('a', 54) + ";chapa=-;flag=off";
+        Assert.Equal(esperado, pedido.Detalhe);
     }
 
     // ----- helpers ---------------------------------------------------------
+
+    private static async Task AssertSemPedidoRegistradoAsync(WebApplicationFactory<Program> factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.AuditoriaAdmin.Where(a => a.Acao == "lgpd-eliminacao-pedido").ToListAsync());
+    }
 
     private static async Task SemearAsync(WebApplicationFactory<Program> factory,
         bool comVinculo = true, bool segundaCompetencia = false, bool comHomonimo = false)
@@ -1001,6 +1082,16 @@ public class DadosPessoaisApiTests
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(corpo) };
             Anexar(req);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            return r;
+        }
+
+        public async Task<HttpResponseMessage> PostJsonComTokenAsync(string url, object corpo, string token)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(corpo) };
+            Anexar(req);
+            req.Headers.Add("X-XSRF-TOKEN", token);
             var r = await _http.SendAsync(req);
             Coletar(r);
             return r;

@@ -307,9 +307,18 @@ public static class DadosPessoaisEndpoints
         return null;
     }
 
-    /// Identificador para a trilha: o valor informado sem espaços, ou "-" quando ausente.
+    /// Tamanho máximo de um identificador gravado na trilha (sam ou chapa informados pelo operador).
+    internal const int TamanhoMaxIdentificador = 64;
+
+    /// Identificador para a trilha: o valor informado sem espaços, sem `;` nem quebras de linha
+    /// (quebrariam o formato chave=valor da trilha) e limitado em tamanho. "-" quando ausente.
     internal static string Identificador(string? valor)
-        => string.IsNullOrWhiteSpace(valor) ? "-" : valor.Trim();
+    {
+        if (string.IsNullOrWhiteSpace(valor)) return "-";
+        var limpo = new string(valor.Trim().Where(c => c is not (';' or '\r' or '\n')).ToArray()).Trim();
+        if (limpo.Length == 0) return "-";
+        return limpo.Length > TamanhoMaxIdentificador ? limpo[..TamanhoMaxIdentificador] : limpo;
+    }
 
     /// A anonimização só roda com `Lgpd:AnonimizacaoHabilitada` explicitamente "true".
     /// Ausente, vazio ou com qualquer outro valor → desligada, sem lançar.
