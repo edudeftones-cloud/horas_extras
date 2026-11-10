@@ -7,6 +7,8 @@
 >
 > Não submeta este documento a um cliente sem revisão jurídica.
 
+> Revisar com o DPO (versão técnica de 10/11/2026).
+
 **Base:** Lei nº 13.709/2018 (LGPD)
 
 ---
@@ -32,7 +34,7 @@ Controlador e de identidade provida pelo Active Directory do Controlador.
 2. Manter as medidas de segurança do Anexo II.
 3. Não compartilhar com terceiro sem autorização escrita do Controlador.
 4. Comunicar incidente de segurança ao Controlador em até `<<PENDENTE: prazo, usualmente
-   24h ou 48h>>` da ciência.
+   24h ou 48h>>` da ciência, nos termos da cláusula 9.
 5. Auxiliar o Controlador no atendimento a requisição de titular e de autoridade.
 6. Eliminar ou devolver os dados ao fim da vigência, conforme cláusula 7.
 7. Manter registro das operações de tratamento.
@@ -61,6 +63,19 @@ Ao fim da vigência o Operador `<<PENDENTE: eliminar | devolver>>` os dados em a
 
 `<<PENDENTE: periodicidade e forma — o sistema mantém trilha de acesso e de operação
 administrativa, que pode servir de evidência.>>`
+
+## 9. Incidente de segurança
+
+1. O Operador comunica ao Controlador qualquer incidente que afete dado pessoal tratado no
+   painel, em até `<<PENDENTE: horas>>` da ciência. O prazo deve permitir ao Controlador
+   cumprir o prazo de **3 dias úteis** para comunicação à ANPD e aos titulares (Resolução
+   CD/ANPD nº 15/2024).
+2. A comunicação traz, no mínimo, a natureza dos dados, os titulares afetados, as medidas
+   de contenção adotadas e as que estão previstas.
+3. O procedimento interno, com as etapas de contenção, levantamento e registro, está em
+   `docs/PRIVACY.md` §8.
+4. Responsável pelo incidente: `[PREENCHER: cargo/nome]`. Encarregado (DPO):
+   `[PREENCHER: nome/contato]`.
 
 ---
 
@@ -96,4 +111,7 @@ Implementadas e verificáveis no código:
 
 **Limitações declaradas** (não omitir em negociação): o banco **não** é criptografado em
 repouso — a proteção é do volume e do sistema de arquivos; e a anonimização preserva a
-matrícula, sendo portanto pseudonimização. Ver `docs/PRIVACY.md` §5 e §7.
+matrícula, sendo portanto pseudonimização. Os backups (`VACUUM INTO`, retenção de 30 dias)
+ficam no mesmo volume do banco e **não há cópia fora do servidor em operação**; backup
+gerado antes de uma anonimização mantém o dado original até ser podado. Ver
+`docs/PRIVACY.md` §4, §5 e §7.

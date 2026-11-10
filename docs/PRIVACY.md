@@ -9,7 +9,9 @@
 >
 > Itens pendentes correspondem a `docs/superpowers/plans/checklist-go-live.md` §6.
 
-**Última atualização técnica:** 2026-10-20
+> Revisar com o DPO (versão técnica de 10/11/2026).
+
+**Última atualização técnica:** 2026-11-10
 
 ---
 
@@ -30,13 +32,18 @@ Levantado das entidades persistidas (verificável em `src/He.App/Domain/Modelos.
 | Extrato de folha | matrícula, nome, função, seção, evento, horas, valor | conferir o apurado contra a folha |
 | Relatório de divergências | matrícula, nome, função, seção, data, turno, horário de jornada, batidas, tipo de divergência | identificar divergência de jornada (CLT) |
 | Active Directory | `sAMAccountName`, nome de exibição, `objectSid`, grupos | autenticar e definir o escopo de acesso do gestor |
-| Base de gestores do RH (`BASE_GESTOR`) | matrícula, nome, função de confiança, seção, situação (ex.: férias) | definir quem é titular de função de confiança e o escopo hierárquico de acesso ao painel |
+| Base de gestores do RH (`BASE_GESTOR`) | matrícula, nome, função de confiança, seção, situação (só a categoria Ativo / Afastado / Desligado) | definir quem é titular de função de confiança e o escopo hierárquico de acesso ao painel |
 | Acessos temporários (admin) | nome, seções, motivo, data de fim, quem concedeu | liberar acesso a substituto (férias, licença) com prazo e trilha |
 | Uso do painel | usuário, data/hora, página, recorte consultado | trilha de acesso |
 | Operações administrativas | usuário, data/hora, ação, detalhe | trilha de auditoria |
 
 **Não há** coleta de CPF, dado biométrico, geolocalização ou dado sensível na acepção do
 art. 5º, II da LGPD.
+
+A situação do titular na BASE_GESTOR é gravada **só como categoria** (Ativo, Afastado,
+Desligado ou vazio). O texto original da planilha é lido na importação, porque a decisão de
+acesso depende dele, mas não é persistido: ele pode revelar dado sensível (ex.: licença
+maternidade).
 
 ## 3. Base legal
 
@@ -51,17 +58,28 @@ mudar, não só o documento.
 - Trilha de acesso (`EventoAcesso`) e trilha de operação administrativa
   (`AuditoriaAdmin`): **`Lgpd:RetencaoDias`**, padrão **365 dias**. Purga automática diária
   às `Lgpd:HoraPurgeUtc` (padrão 03:00 UTC), em `src/He.App/Services/RetencaoAgendada.cs`.
-- **Exceção:** os registros de atendimento a direito do titular (ações `lgpd-export` e
-  `lgpd-anonimizar`) **não são purgados**. São a prova de que o direito foi atendido, e a
+  Valor inválido ou acima de 3650 dias volta a 365, com aviso no log.
+- **Exceção:** os registros de atendimento a direito do titular (ações com prefixo `lgpd-`:
+  `lgpd-export`, `lgpd-anonimizar` e `lgpd-eliminacao-pedido`) **não são purgados**. São a prova de que o direito foi atendido, e a
   LGPD exige que o controlador consiga demonstrá-la; purgá-los junto com o resto da trilha
   deixaria a operação indefensável numa fiscalização. `<<PENDENTE: prazo próprio para esses
   registros, a definir pelo DPO.>>`
 - Lançamentos de horas, folha e divergências: **sem purga automática**. São objeto do
   contrato de trabalho e o prazo é `<<PENDENTE: prazo de guarda definido pelo jurídico,
   considerando a prescrição trabalhista>>`.
-- Backups: `Backup:RetercaoDias`, padrão 30 dias.
-  > Atenção: a chave tem um typo herdado (`Reterção`), então a variável que funciona é
-  > `Backup__RetercaoDias`. Corrigir exige renomear uma variável já em produção.
+- **Backups:** `VACUUM INTO` diário (`Backup:IntervaloHoras`, padrão 24 h) em `Backup:Dir`
+  (`/data/backups`), **no mesmo volume do banco**. Retenção por `Backup:RetencaoDias`, padrão
+  30 dias; a poda só remove arquivos `he_*.db`. Cada cópia passa por `PRAGMA integrity_check`;
+  cópia reprovada é renomeada `.corrompido` (fora da poda, preservada para análise) e a
+  execução falha com erro no log.
+  - A chave correta é `Backup:RetencaoDias`. A antiga, `Backup:RetercaoDias` (typo herdado),
+    segue aceita como alias, então ambientes existentes não precisam mudar.
+  - **Não há réplica externa hoje:** nenhum armazenamento fora do servidor (S3/Litestream) está
+    em operação, e a instituição não dispõe de armazenamento externo. Perda do volume leva
+    banco e backups juntos. `<<PENDENTE: decidir se haverá cópia externa e, se houver, seu
+    prazo de guarda, com o DPO.>>`
+  - Backup gerado **antes** de uma anonimização mantém o dado original até ser podado (até
+    30 dias). A anonimização não alcança cópias já feitas.
 
 ## 5. Direitos do titular
 
@@ -70,7 +88,7 @@ o titular exerce o direito via RH, que opera o painel:
 
 | Direito | Como | Observação |
 |---|---|---|
-| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências |
+| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança e acessos temporários |
 | Eliminação / anonimização | `POST /api/admin/dados/anonimizar` | exige `motivo`; preserva agregados e a trilha de auditoria |
 | Confirmação de tratamento | mesmo endpoint de acesso | 404 quando não há dado do titular |
 
@@ -92,11 +110,16 @@ colaborador, Fase 5 da remediação).
   eliminação precisa ser repassado ao RH para não reaparecer.
 - **Pseudonimiza** a trilha de acesso (`EventoAcesso`) por inteiro — SAM e nome de
   exibição. O SAM do AD costuma ser `nome.sobrenome`, então mantê-lo deixaria a pessoa
-  identificada justamente nos registros de uso do painel.
+  identificada justamente nos registros de uso do painel. O campo `Recorte` que contenha o
+  nome do titular também é pseudonimizado, inclusive em eventos de outros usuários.
 - **Preserva** matrícula, minutos, horas, valores e datas — sem isso o histórico de horas
   extras da seção mudaria retroativamente e os relatórios já emitidos deixariam de fechar.
 - **Preserva** a trilha de operação administrativa (`AuditoriaAdmin`), que tem base legal
-  própria e é o que prova quem fez o quê — inclusive a própria anonimização.
+  própria — a prova de quem fez o quê, inclusive a própria anonimização. A base legal exata
+  (obrigação legal / exercício regular de direitos) `<<PENDENTE: confirmar com o jurídico>>`.
+- **Registra o pedido** de eliminação em `AuditoriaAdmin` (`lgpd-eliminacao-pedido`, só com
+  os identificadores informados, sem o nome do titular) **mesmo quando a função está
+  desligada**. Nesse caso a resposta é 503 e nenhum dado é alterado.
 - **Consequência honesta:** por manter a matrícula, o resultado é **pseudonimização**, não
   anonimização irreversível no sentido do art. 12 da LGPD. Quem tiver acesso à base de RH
   consegue re-identificar pela matrícula. `<<PENDENTE: validar com o DPO se esse nível
@@ -133,7 +156,10 @@ em infraestrutura própria e o banco é local (SQLite em volume persistente).
 - Respostas de dado pessoal com `Cache-Control: no-store`.
 - CSP estrita, antiforgery em toda operação de escrita, *rate limit* em upload e busca AD.
 - Sessão com inatividade de 30 min e teto absoluto de 8 h.
-- Backup com verificação de integridade (`PRAGMA integrity_check`).
+- Backup com verificação de integridade (`PRAGMA integrity_check`) e quarentena da cópia
+  reprovada (ver §4, inclusive sobre a ausência de cópia externa).
+- SQLite com `secure_delete=ON`: o conteúdo apagado é zerado nas páginas livres do arquivo do
+  banco. Não alcança backups já gerados.
 
 ### Limitação conhecida
 
@@ -144,6 +170,26 @@ ASP.NET Core está em `Warning`), mas a infraestrutura à frente dela pode. `<<P
 decidir se o proxy do ambiente registra query string; se registrar, mover o parâmetro para
 corpo de requisição.>>`
 
-## 8. Contato
+## 8. Incidente de segurança
+
+Incidente é qualquer acesso não autorizado, vazamento, perda ou alteração de dado pessoal
+do painel, inclusive em backup ou em log. O procedimento:
+
+1. **Contenção:** suspender o acesso envolvido (conta AD, sessão, credencial de serviço),
+   preservar as trilhas (`EventoAcesso`, `AuditoriaAdmin`, logs da aplicação e backups) e não
+   apagar nada antes da análise.
+2. **Levantamento:** identificar dados, titulares, período e causa, cruzando as trilhas
+   acima. O levantamento define o que é comunicado.
+3. **Comunicação:** o Controlador comunica o incidente à ANPD e aos titulares em até
+   **3 dias úteis** contados do conhecimento do incidente, conforme a Resolução CD/ANPD
+   nº 15/2024. O fornecedor do painel, quando atua como operador, comunica o Controlador
+   no prazo do DPA (cláusula 9).
+4. **Registro:** todo incidente é registrado internamente, inclusive os que não exigem
+   comunicação, com fatos, efeitos, medidas e justificativa.
+
+- **Responsável pelo incidente:** `[PREENCHER: cargo/nome]`
+- **Encarregado (DPO):** `[PREENCHER: nome/contato]`
+
+## 9. Contato
 
 `<<PENDENTE: canal para o titular exercer direitos — e-mail e prazo de resposta.>>`
