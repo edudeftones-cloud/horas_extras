@@ -41,6 +41,14 @@ public static class SchemaAcessos
             "CriadoPor" TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS "IX_AcessosManuais_NormNome" ON "AcessosManuais" ("NormNome");
+        CREATE TABLE IF NOT EXISTS "TitularesExcluidosManual" (
+            "Id" INTEGER NOT NULL CONSTRAINT "PK_TitularesExcluidosManual" PRIMARY KEY AUTOINCREMENT,
+            "ChaveChapa" TEXT NOT NULL,
+            "NormNome" TEXT NOT NULL,
+            "ExcluidoEm" TEXT NOT NULL,
+            "Por" TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_TitularesExcluidosManual_ChaveChapa" ON "TitularesExcluidosManual" ("ChaveChapa");
         CREATE TABLE IF NOT EXISTS "BaseGestorImportacoes" (
             "Id" INTEGER NOT NULL CONSTRAINT "PK_BaseGestorImportacoes" PRIMARY KEY AUTOINCREMENT,
             "ImportadaEm" TEXT NOT NULL,

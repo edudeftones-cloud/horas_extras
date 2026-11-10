@@ -102,9 +102,17 @@ public static class AcessosEndpoints
             semAcessoNaPlanilha = res.Dados.Titulares.Count(t => t.Excluido),
             entram = res.Dados.Titulares.Where(t => !atuais.Contains(t.NormNome)).Select(t => t.Nome).Distinct().OrderBy(n => n),
             saem = atuais.Where(n => !novos.Contains(n)).OrderBy(n => n),
+            excluidosManualmenteMantidos = await ContarExcluidosManuaisAsync(st, res.Dados),
             secoesCompetenciaSemBase = semBase,
             avisos = res.Avisos,
         });
+    }
+
+    /// Titulares da nova BASE que continuam excluídos à mão pelo admin (ver SubstituirBaseAsync).
+    private static async Task<int> ContarExcluidosManuaisAsync(AcessoStore st, BaseGestorDados dados)
+    {
+        var manuais = await st.ExcluidosManualAsync();
+        return dados.Titulares.Count(t => manuais.Any(m => m.Corresponde(t)));
     }
 
     private static async Task<IResult> ListarBaseAsync(HttpContext ctx, AcessoStore st)

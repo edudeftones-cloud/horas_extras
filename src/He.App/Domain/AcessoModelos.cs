@@ -25,6 +25,30 @@ public sealed class Titular
     public bool Excluido { get; set; }
 }
 
+// Titular retirado à mão pelo admin. Sobrevive à reimportação da BASE (que substitui a tabela
+// Titulares). ChaveChapa = Texto.ChaveChapa da chapa; sem chapa vale "" e a casa é pelo NormNome.
+public sealed class TitularExcluidoManual
+{
+    public int Id { get; set; }
+    public string ChaveChapa { get; set; } = "";
+    public string NormNome { get; set; } = "";
+    public DateTime ExcluidoEm { get; set; }
+    public string Por { get; set; } = "";
+
+    public static TitularExcluidoManual DeTitular(Titular t, DateTime em, string por) => new()
+    {
+        ChaveChapa = Texto.ChaveChapa(t.Chapa), NormNome = t.NormNome, ExcluidoEm = em, Por = por
+    };
+
+    public bool Corresponde(Titular t)
+    {
+        var chave = Texto.ChaveChapa(t.Chapa);
+        return chave.Length > 0
+            ? ChaveChapa == chave
+            : ChaveChapa.Length == 0 && NormNome == t.NormNome;
+    }
+}
+
 // Acesso concedido manualmente pelo admin (substituto de férias, encarregado pontual).
 // Secoes = descrições separadas por '|'. ValidoAte é inclusiva, no fuso do hospital.
 public sealed class AcessoManual

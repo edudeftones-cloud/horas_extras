@@ -18,6 +18,7 @@ public sealed class AcessoStore(AppDbContext db)
     public async Task SubstituirBaseAsync(BaseGestorDados d, string usuario, string arquivo)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
+        var manuais = await ExcluidosManualAsync();
         await db.Titulares.ExecuteDeleteAsync();
         await db.SecoesBase.ExecuteDeleteAsync();
         db.SecoesBase.AddRange(d.Secoes.Select(s => new SecaoBase
@@ -25,7 +26,8 @@ public sealed class AcessoStore(AppDbContext db)
         db.Titulares.AddRange(d.Titulares.Select(t => new Titular
         {
             Chapa = t.Chapa, Nome = t.Nome, NormNome = t.NormNome, CodigoSecao = t.CodigoSecao,
-            DescricaoSecao = t.DescricaoSecao, Funcao = t.Funcao, Situacao = t.Situacao, Excluido = t.Excluido
+            DescricaoSecao = t.DescricaoSecao, Funcao = t.Funcao, Situacao = t.Situacao,
+            Excluido = t.Excluido || manuais.Any(m => m.Corresponde(t))
         }));
         db.BaseGestorImportacoes.Add(new BaseGestorImportacao
         {
@@ -42,9 +44,22 @@ public sealed class AcessoStore(AppDbContext db)
         var t = await db.Titulares.FindAsync(id);
         if (t is null) return false;
         t.Excluido = true;
+        await GravarExclusaoManualAsync(t, por);
         Auditar(por, "excluir-titular", $"norm={t.NormNome}; secao={t.CodigoSecao}");
         await db.SaveChangesAsync();
         return true;
+    }
+
+    public Task<List<TitularExcluidoManual>> ExcluidosManualAsync()
+        => db.TitularesExcluidosManual.AsNoTracking().ToListAsync();
+
+    private async Task GravarExclusaoManualAsync(Titular t, string por)
+    {
+        var chave = Texto.ChaveChapa(t.Chapa);
+        var jaGravada = await db.TitularesExcluidosManual
+            .AnyAsync(m => m.ChaveChapa == chave && m.NormNome == t.NormNome);
+        if (!jaGravada)
+            db.TitularesExcluidosManual.Add(TitularExcluidoManual.DeTitular(t, DateTime.UtcNow, por));
     }
 
     public Task<List<AcessoManual>> ListarAcessosAsync()

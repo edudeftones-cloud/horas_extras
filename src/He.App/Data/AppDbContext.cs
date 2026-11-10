@@ -20,6 +20,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<SecaoBase> SecoesBase => Set<SecaoBase>();
     public DbSet<Titular> Titulares => Set<Titular>();
     public DbSet<AcessoManual> AcessosManuais => Set<AcessoManual>();
+    public DbSet<TitularExcluidoManual> TitularesExcluidosManual => Set<TitularExcluidoManual>();
     public DbSet<BaseGestorImportacao> BaseGestorImportacoes => Set<BaseGestorImportacao>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -64,6 +65,7 @@ public sealed class AppDbContext : DbContext
         b.Entity<SecaoBase>().HasIndex(x => x.Codigo).IsUnique();
         b.Entity<Titular>().HasIndex(x => x.NormNome);
         b.Entity<AcessoManual>().HasIndex(x => x.NormNome);
+        b.Entity<TitularExcluidoManual>().HasIndex(x => x.ChaveChapa);
         b.Entity<DivergenciaLancamento>().HasOne<DivergenciaCompetencia>().WithMany().HasForeignKey(x => x.DivergenciaCompetenciaId)
             .OnDelete(DeleteBehavior.Cascade);
     }

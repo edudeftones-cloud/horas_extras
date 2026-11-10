@@ -46,10 +46,13 @@
         '<div class="hint2">Prévia — nada foi gravado ainda.</div>' +
         '<p><b>' + r.titulares + '</b> titulares · <b>' + r.secoes + '</b> seções' +
           (r.semAcessoNaPlanilha ? ' · ' + r.semAcessoNaPlanilha + ' desligado(s) entram sem acesso' : '') + '</p>' +
+        (r.excluidosManualmenteMantidos
+          ? '<p>' + r.excluidosManualmenteMantidos + ' titular(es) excluído(s) manualmente continuam excluídos</p>'
+          : '') +
         lista('Entram', r.entram) + lista('Saem', r.saem) +
         lista('Seções da competência ativa sem correspondência na base (continuam só pelo mapa mensal)', r.secoesCompetenciaSemBase) +
         lista('Avisos', r.avisos) +
-        '<div class="frm-actions"><span class="hint-form">Substitui a base inteira. Exclusões manuais de titulares são desfeitas.</span>' +
+        '<div class="frm-actions"><span class="hint-form">Substitui a base inteira. Exclusões manuais de titulares são mantidas.</span>' +
         '<button id="base-confirmar" class="btn primary" type="button">Confirmar importação</button></div>';
       $('base-confirmar').addEventListener('click', () => enviar(true));
     } catch (e) {

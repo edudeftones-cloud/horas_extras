@@ -89,7 +89,36 @@ public class AcessosApiTests
         Assert.Equal("semVinculo", me.GetProperty("papel").GetString());
     }
 
-    // ── Acesso manual (substituto) ─────────────────────────────────────────────
+    [Fact]
+    public async Task Exclusao_manual_persiste_apos_reimportar_base()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory);
+        await SeedVinculoAsync(host.Factory, Texto.Norm(Encarregado));
+
+        using var adm = await LogarAsync(host);
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(), confirmar: true)).StatusCode);
+        var id = Json(await (await adm.GetAsync("/api/admin/base-gestores")).Content.ReadAsStringAsync()).RootElement
+            .GetProperty("titulares").EnumerateArray()
+            .First(t => t.GetProperty("nome").GetString() == Encarregado).GetProperty("id").GetInt32();
+        Assert.Equal(204, (int)(await adm.DeleteAsync("/api/admin/titulares/" + id)).StatusCode);
+
+        var previa = await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(), confirmar: false);
+        Assert.Equal(200, (int)previa.StatusCode);
+        Assert.Equal(1, Json(await previa.Content.ReadAsStringAsync()).RootElement
+            .GetProperty("excluidosManualmenteMantidos").GetInt32());
+
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(), confirmar: true)).StatusCode);
+        var lista = Json(await (await adm.GetAsync("/api/admin/base-gestores")).Content.ReadAsStringAsync()).RootElement;
+        Assert.True(lista.GetProperty("titulares").EnumerateArray()
+            .First(t => t.GetProperty("nome").GetString() == Encarregado).GetProperty("excluido").GetBoolean());
+
+        ViraGestor(host);
+        using var c = await LogarAsync(host, "gestor");
+        Assert.Equal(403, (int)(await c.GetAsync("/api/dados")).StatusCode);
+    }
+
+    // ── Acesso manual (substituto)─────────────────────────────────────────────
 
     [Fact]
     public async Task Substituto_ve_ate_a_data_de_fim_e_perde_no_dia_seguinte()
