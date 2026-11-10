@@ -30,11 +30,14 @@ permissão de leitura, contato de RH e política LGPD/retenção validada com o 
   `.env` o IP do proxy: `FORWARDED_PROXY_IP=<IP do proxy do EasyPanel>`. O `Program.cs` só
   liga `UseForwardedHeaders` quando esse valor é um IP válido (anti-spoofing — spec A13). Sem
   isso, atrás do proxy o cookie pode não ser marcado `Secure`/a origem pode divergir.
-- **Limite de login por IP (importante):** o limite de `/api/login` por IP (`Auth:Login:LimitePorIpPorMinuto`,
-  padrão 60) só é por cliente se o app enxergar o IP real. Com `FORWARDED_PROXY_IP` apenas, o IP
-  confiável é o do proxy. Para o limite ser por cliente, configure `ForwardedHeaders:KnownNetwork`
-  com a sub-rede Docker do Traefik (nunca `0.0.0.0/0`, que aceitaria `X-Forwarded-For` forjado de
-  qualquer origem). Sem nenhum dos dois, o app registra um aviso no startup e o limite vira global.
+- **Limite de login por IP (importante):** `/api/login` tem limite por IP
+  (`Auth:Login:LimitePorIpPorMinuto`, padrão 60/min). Com `FORWARDED_PROXY_IP` (ou `FORWARDED_NETWORK`)
+  preenchido, o `Program.cs` liga os forwarded headers e o limite é por cliente real. Sem nenhum dos
+  dois, o app registra um aviso no startup ("limite de login por IP é global...") e o limite vira
+  global para todo o painel. No EasyPanel, as variáveis equivalentes são
+  `ForwardedHeaders__KnownProxy` (IP do proxy) e `ForwardedHeaders__KnownNetwork` (sub-rede CIDR).
+  Use a sub-rede Docker do Traefik no `KnownNetwork`, nunca `0.0.0.0/0`, que aceitaria
+  `X-Forwarded-For` forjado de qualquer origem.
 - Habilitar HSTS no proxy, se suportado.
 
 ## 3. Preencher o `.env`

@@ -309,10 +309,10 @@ public static class AdminEndpoints
             var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
-            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
-                return Results.Json(new { erro = errPacote }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
+            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
+                return Results.Json(new { erro = errPacote }, statusCode: 400);
 
             using var ms = new MemoryStream();
             await upload.OpenReadStream().CopyToAsync(ms);
@@ -470,10 +470,10 @@ public static class AdminEndpoints
             var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
-            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
-                return Results.Json(new { erro = errPacote }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
+            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
+                return Results.Json(new { erro = errPacote }, statusCode: 400);
 
             using var stream = upload.OpenReadStream();
             var res = await imp.ImportarAsync(stream, string.IsNullOrWhiteSpace(competencia) ? null : competencia, cu.Sam);
@@ -527,10 +527,10 @@ public static class AdminEndpoints
             var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
-            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
-                return Results.Json(new { erro = errPacote }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
+            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
+                return Results.Json(new { erro = errPacote }, statusCode: 400);
 
             var ativa = await store.AtivaAsync();
             if (ativa is null)

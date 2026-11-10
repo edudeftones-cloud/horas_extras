@@ -982,6 +982,29 @@ public class AdminApiTests
             doc.RootElement.GetProperty("erro").GetString());
     }
 
+    [Fact]
+    public async Task Rajada_de_bombas_esgota_cota_antes_da_validacao_e_recebe_429()
+    {
+        using var host = await CriarAsync();
+        var falso = new byte[] { 0x50, 0x4B, 0x03, 0x04, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 };
+
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        // Cinco envios inválidos consomem a cota horária (conta antes da validação).
+        for (var i = 0; i < 5; i++)
+        {
+            var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", falso);
+            Assert.Equal(400, (int)r.StatusCode);
+        }
+
+        var bomba = ComEntradaDeZeros(new XlsxBuilder()
+            .ComMapa(("SECAO ALFA", "SUP A", Ger, "DIR A"))
+            .Gerar().ToArray(), tamanho: 50_000_000);
+        var sexta = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", bomba);
+        Assert.Equal(429, (int)sexta.StatusCode);
+    }
+
     private static byte[] ComEntradaDeZeros(byte[] xlsx, int tamanho)
     {
         using var ms = new MemoryStream();
