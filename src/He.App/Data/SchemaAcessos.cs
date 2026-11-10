@@ -57,5 +57,8 @@ public static class SchemaAcessos
             "Secoes" INTEGER NOT NULL,
             "Titulares" INTEGER NOT NULL
         );
+        UPDATE "Titulares" SET "Situacao" = 'Ativo' WHERE UPPER("Situacao") = 'ATIVO' AND "Situacao" <> 'Ativo';
+        UPDATE "Titulares" SET "Situacao" = 'Afastado' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','') AND "Excluido" = 0;
+        UPDATE "Titulares" SET "Situacao" = 'Desligado' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','') AND "Excluido" = 1;
         """;
 }

@@ -112,10 +112,11 @@ public static class BaseGestorImportador
             var situacao = col.TryGetValue("SITUACAO", out var cs) ? Texto_(linha, cs) : "";
             var normSit = Texto.Norm(situacao);
             var desligado = SituacoesDesligado.Any(s => normSit.Contains(s, StringComparison.Ordinal));
+            var categoria = CategoriaSituacao(situacao, desligado);
             if (desligado)
-                res.Avisos.Add($"{nome}: situação '{situacao}' — importado sem acesso.");
+                res.Avisos.Add($"{nome}: situação {categoria} — importado sem acesso.");
             else if (normSit.Length > 0 && !SituacoesConhecidas.Any(s => normSit.StartsWith(s, StringComparison.Ordinal)))
-                res.Avisos.Add($"{nome}: situação '{situacao}' não reconhecida — acesso mantido, confira.");
+                res.Avisos.Add($"{nome}: situação não reconhecida na BASE — gravada como {categoria}, acesso mantido; confira.");
 
             res.Dados.Titulares.Add(new Titular
             {
@@ -126,7 +127,7 @@ public static class BaseGestorImportador
                 DescricaoSecao = col.TryGetValue("DESCRICAO SECAO", out var cd) ? Texto_(linha, cd)
                     : res.Dados.Secoes.First(s => s.Codigo == codigo).Descricao,
                 Funcao = Texto_(linha, col["FUNCAO DE CONFIANCA"]),
-                Situacao = situacao,
+                Situacao = categoria,
                 Excluido = desligado
             });
         }
@@ -135,6 +136,16 @@ public static class BaseGestorImportador
             res.Erros.Add("Aba 'TITULARES_CONFIANÇA' sem nenhum titular.");
             res.Abortar = true;
         }
+    }
+
+    /// Só a categoria é gravada: o texto da BASE pode revelar dado sensível (ex.: "Licença Mater." = gestação, LGPD).
+    /// A decisão de acesso (`desligado`) é tomada antes, sobre o texto cru.
+    internal static string CategoriaSituacao(string bruto, bool desligado)
+    {
+        if (desligado) return "Desligado";
+        var norm = Texto.Norm(bruto);
+        if (norm.Length == 0) return "";
+        return norm == "ATIVO" ? "Ativo" : "Afastado";
     }
 
     private static IXLWorksheet? Aba(XLWorkbook wb, string normEsperado)

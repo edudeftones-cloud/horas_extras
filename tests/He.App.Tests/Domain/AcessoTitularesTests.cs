@@ -256,7 +256,48 @@ public class BaseGestorImportadorTests
     {
         var r = BaseGestorImportador.Importar(Planilha(situacao: "Afast. Doença"));
         Assert.False(r.Dados.Titulares[0].Excluido);
-        Assert.Contains(r.Avisos, a => a.Contains("ALEF CARVALHO"));
+        Assert.Equal("Afastado", r.Dados.Titulares[0].Situacao);
+        Assert.Contains(r.Avisos, a => a.Contains("ALEF CARVALHO") && a.Contains("Afastado") && !a.Contains("Doença"));
+    }
+
+    [Fact]
+    public void Licenca_maternidade_vira_Afastado_e_nao_aparece_em_aviso()
+    {
+        var r = BaseGestorImportador.Importar(Planilha(situacao: "Licença Mater."));
+        Assert.Equal("Afastado", r.Dados.Titulares[0].Situacao);
+        Assert.False(r.Dados.Titulares[0].Excluido);
+        Assert.DoesNotContain(r.Avisos, a => a.Contains("Mater"));
+    }
+
+    [Fact]
+    public void Ferias_vira_Afastado()
+    {
+        var r = BaseGestorImportador.Importar(Planilha(situacao: "Férias"));
+        Assert.Equal("Afastado", r.Dados.Titulares[0].Situacao);
+        Assert.False(r.Dados.Titulares[0].Excluido);
+    }
+
+    [Fact]
+    public void Ativo_continua_Ativo()
+    {
+        var r = BaseGestorImportador.Importar(Planilha(situacao: "Ativo"));
+        Assert.Equal("Ativo", r.Dados.Titulares[0].Situacao);
+    }
+
+    [Fact]
+    public void Vazio_fica_vazio()
+    {
+        var r = BaseGestorImportador.Importar(Planilha(situacao: ""));
+        Assert.Equal("", r.Dados.Titulares[0].Situacao);
+        Assert.False(r.Dados.Titulares[0].Excluido);
+    }
+
+    [Fact]
+    public void Demitido_vira_Desligado_sem_acesso()
+    {
+        var r = BaseGestorImportador.Importar(Planilha(situacao: "Demitido"));
+        Assert.Equal("Desligado", r.Dados.Titulares[0].Situacao);
+        Assert.True(r.Dados.Titulares[0].Excluido);
     }
 }
 
