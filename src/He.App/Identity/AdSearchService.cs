@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace He.App.Identity;
 
-public sealed class AdSearchService : IAdSearch
+public sealed class AdSearchService : IAdSearch, IContaBuscaVerificador
 {
     private readonly IConfiguration _cfg;
 
@@ -48,6 +48,29 @@ public sealed class AdSearchService : IAdSearch
             }
             return lista;
         });
+    }
+
+    // Só testa o bind da conta de busca. Código 49 (invalidCredentials) = senha rejeitada;
+    // demais falhas (rede, DC, TLS) = indisponível. Nunca loga a senha nem o DN.
+    public async Task<ContaBuscaStatus> VerificarAsync(CancellationToken ct)
+    {
+        return await Task.Run(() =>
+        {
+            try
+            {
+                using var busca = NovaConexao(_cfg["Auth:Ldap:SearchUser"]!, _cfg["Auth:Ldap:SearchPassword"]!);
+                busca.Bind();
+                return ContaBuscaStatus.Ok;
+            }
+            catch (LdapException ex) when (ex.ErrorCode == 49)
+            {
+                return ContaBuscaStatus.CredencialRejeitada;
+            }
+            catch (Exception)
+            {
+                return ContaBuscaStatus.Indisponivel;
+            }
+        }, ct);
     }
 
     // Pessoa + usuário + conta habilitada (bit 2 de userAccountControl desligado).

@@ -111,6 +111,7 @@ else
     builder.Services.AddScoped<ILdapLogin, LdapLoginService>();
 builder.Services.AddScoped<IAuditoriaRevalidador>(sp => (IAuditoriaRevalidador)sp.GetRequiredService<ILdapLogin>());
 builder.Services.AddScoped<IAdSearch, AdSearchService>();
+builder.Services.AddScoped<IContaBuscaVerificador, AdSearchService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddMemoryCache();
@@ -148,7 +149,8 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 builder.Services.AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: new[] { "live" })
     .AddCheck<SqliteHealthCheck>("sqlite", tags: new[] { "ready" })
-    .AddCheck<LdapHealthCheck>("ldap", tags: new[] { "ready" });
+    .AddCheck<LdapHealthCheck>("ldap", tags: new[] { "ready" })
+    .AddCheck<ContaBuscaHealthCheck>("conta-busca-ldap", tags: new[] { "ready" });
 
 // Forwarded headers restritos (anti-spoofing): confia no proxy apenas quando um IP
 // (ForwardedHeaders:KnownProxy) ou uma sub-rede CIDR (ForwardedHeaders:KnownNetwork) é
