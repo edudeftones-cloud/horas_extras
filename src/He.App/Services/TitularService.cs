@@ -30,33 +30,40 @@ public sealed class TitularService(AppDbContext db)
     public async Task<ResolucaoTitular> ResolverAsync(string? sam, string? chapa, CancellationToken ct = default)
     {
         if (!string.IsNullOrWhiteSpace(chapa))
-        {
-            // Matrícula é identificador direto: nunca ambíguo.
-            var c = chapa.Trim();
-            var nomes = await db.Lancamentos.Where(l => l.Chapa == c).Select(l => l.Nome).Distinct().ToListAsync(ct);
-            var existe = nomes.Count > 0
-                || await db.FolhaLancamentos.AnyAsync(l => l.Chapa == c, ct)
-                || await db.DivergenciaLancamentos.AnyAsync(l => l.Chapa == c, ct);
-
-            // O vínculo AD também precisa ser achado pela via matrícula. Sem isto, anonimizar
-            // por chapa deixava DisplayNameAD/ObjectSid/SAM intactos — a pessoa seguia
-            // totalmente identificada — e o export por chapa saía sem as seções de vínculo,
-            // evento de acesso e auditoria, violando o direito de acesso.
-            var normDaChapa = nomes.Select(Texto.Norm).Where(n => n.Length > 0)
-                .Distinct(StringComparer.Ordinal).ToList();
-            var vinculosDaChapa = normDaChapa.Count == 0
-                ? new List<Vinculo>()
-                : await db.Vinculos.Where(v => normDaChapa.Contains(v.NormNome))
-                    .OrderBy(v => v.Id).ToListAsync(ct);
-
-            return new ResolucaoTitular(existe ? new List<string> { c } : new List<string>(),
-                vinculosDaChapa, Ambiguo: false);
-        }
+            return await ResolverPorChapaAsync(chapa.Trim(), ct);
 
         if (string.IsNullOrWhiteSpace(sam))
             return new ResolucaoTitular(new List<string>(), new List<Vinculo>(), Ambiguo: false);
 
-        var s = sam.Trim();
+        return await ResolverPorSamAsync(sam.Trim(), ct);
+    }
+
+    // Matrícula é identificador direto: nunca ambígua. Todas as grafias gravadas da mesma
+    // chave (ex.: "021975" e "21975") são a mesma pessoa e entram no resultado.
+    private async Task<ResolucaoTitular> ResolverPorChapaAsync(string c, CancellationToken ct)
+    {
+        var grafias = await GrafiasDaChaveAsync(new HashSet<string>(StringComparer.Ordinal) { Texto.ChaveChapa(c) }, ct);
+
+        var nomes = grafias.Count == 0
+            ? new List<string>()
+            : await db.Lancamentos.Where(l => grafias.Contains(l.Chapa)).Select(l => l.Nome).Distinct().ToListAsync(ct);
+
+        // O vínculo AD também precisa ser achado pela via matrícula. Sem isto, anonimizar
+        // por chapa deixava DisplayNameAD/ObjectSid/SAM intactos — a pessoa seguia
+        // totalmente identificada — e o export por chapa saía sem as seções de vínculo,
+        // evento de acesso e auditoria, violando o direito de acesso.
+        var normDaChapa = nomes.Select(Texto.Norm).Where(n => n.Length > 0)
+            .Distinct(StringComparer.Ordinal).ToList();
+        var vinculosDaChapa = normDaChapa.Count == 0
+            ? new List<Vinculo>()
+            : await db.Vinculos.Where(v => normDaChapa.Contains(v.NormNome))
+                .OrderBy(v => v.Id).ToListAsync(ct);
+
+        return new ResolucaoTitular(grafias, vinculosDaChapa, Ambiguo: false);
+    }
+
+    private async Task<ResolucaoTitular> ResolverPorSamAsync(string s, CancellationToken ct)
+    {
         var vinculos = await db.Vinculos.Where(v => v.SamAccountName == s).OrderBy(v => v.Id).ToListAsync(ct);
         if (vinculos.Count == 0)
             return new ResolucaoTitular(new List<string>(), vinculos, Ambiguo: false);
@@ -71,13 +78,37 @@ public sealed class TitularService(AppDbContext db)
             .Distinct()
             .ToListAsync(ct);
 
-        var chapas = pares
+        var chapasDoNome = pares
             .Where(x => Texto.Norm(x.Nome) == norm)
             .Select(x => x.Chapa)
             .Distinct(StringComparer.Ordinal)
-            .OrderBy(x => x, StringComparer.Ordinal)
             .ToList();
 
-        return new ResolucaoTitular(chapas, vinculos, Ambiguo: chapas.Count > 1);
+        // Ambiguidade conta pessoas (chaves distintas), não grafias: "021975" e "21975"
+        // são uma pessoa só.
+        var chaves = chapasDoNome.Select(Texto.ChaveChapa).Where(k => k.Length > 0)
+            .ToHashSet(StringComparer.Ordinal);
+        var grafias = await GrafiasDaChaveAsync(chaves, ct);
+
+        return new ResolucaoTitular(grafias, vinculos, Ambiguo: chaves.Count > 1);
+    }
+
+    /// Todas as grafias gravadas (Lancamentos, FolhaLancamentos, DivergenciaLancamentos) cuja
+    /// ChaveChapa está em `chaves`. Consulta distinta nas três tabelas; comparação em memória
+    /// porque ChaveChapa não é traduzível para SQL.
+    private async Task<List<string>> GrafiasDaChaveAsync(ISet<string> chaves, CancellationToken ct)
+    {
+        if (chaves.Count == 0) return new List<string>();
+
+        var gravadas = await db.Lancamentos.Select(l => l.Chapa)
+            .Union(db.FolhaLancamentos.Select(l => l.Chapa))
+            .Union(db.DivergenciaLancamentos.Select(l => l.Chapa))
+            .ToListAsync(ct);
+
+        return gravadas
+            .Where(g => chaves.Contains(Texto.ChaveChapa(g)))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
     }
 }

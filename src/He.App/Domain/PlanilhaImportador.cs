@@ -278,20 +278,11 @@ public static class PlanilhaImportador
         var unicos = new List<LancamentoDados>();
         foreach (var l in res.Dados.Lancamentos)
         {
-            var chave = (ChaveChapa(l.Chapa), Texto.Norm(l.Nome), Texto.Norm(l.Funcao), Texto.Norm(l.Secao), l.Data, l.Minutos);
+            var chave = (Texto.ChaveChapa(l.Chapa), Texto.Norm(l.Nome), Texto.Norm(l.Funcao), Texto.Norm(l.Secao), l.Data, l.Minutos);
             if (vistos.Add(chave)) { unicos.Add(l); continue; }
             res.Avisos.Add($"Linha repetida ignorada: chapa '{l.Chapa}' em {l.Data:dd/MM/yyyy} ({l.Minutos} min) já constava na planilha.");
         }
         res.Dados.Lancamentos = unicos;
-    }
-
-    /// Chapa digitada como texto ("021975") e como número (21975 → "21975") é a mesma pessoa.
-    /// Só para comparar; o valor gravado continua o lido da planilha.
-    private static string ChaveChapa(string chapa)
-    {
-        var t = chapa.Trim();
-        var semZeros = t.TrimStart('0');
-        return semZeros.Length == 0 && t.Length > 0 ? "0" : semZeros;
     }
 
     private static void ChecarInvariantes(ImportResult res)
@@ -299,7 +290,7 @@ public static class PlanilhaImportador
         RemoverLinhasRepetidas(res);
 
         var conflitos = new List<string>();
-        foreach (var g in res.Dados.Lancamentos.Where(l => l.Chapa.Trim() != "").GroupBy(l => ChaveChapa(l.Chapa)))
+        foreach (var g in res.Dados.Lancamentos.Where(l => l.Chapa.Trim() != "").GroupBy(l => Texto.ChaveChapa(l.Chapa)))
         {
             var chapaOriginal = g.First().Chapa;
             var secoes = g.Select(l => Texto.Norm(l.Secao)).Where(n => n != "").Distinct().ToList();

@@ -93,12 +93,14 @@ public sealed class EvolucaoService(HeStore store)
             .Take(20)
             .ToList();
 
+        // Agrupa pela chave (021975 e 21975 são a mesma pessoa), mas exibe a grafia gravada
+        // mais recente: o valor gravado não muda, só a comparação é normalizada.
         var porChapa = rows
-            .GroupBy(l => l.Chapa)
+            .GroupBy(l => Texto.ChaveChapa(l.Chapa))
             .Where(g => g.Key != "")
             .Select(g => new
             {
-                chapa = g.Key,
+                chapa = g.OrderByDescending(l => l.FolhaCompetenciaId).First().Chapa,
                 nome = g.OrderByDescending(l => l.FolhaCompetenciaId).First().Nome,
                 funcao = g.OrderByDescending(l => l.FolhaCompetenciaId).First().Funcao,
                 secao = g.OrderByDescending(l => l.FolhaCompetenciaId).First().Secao,

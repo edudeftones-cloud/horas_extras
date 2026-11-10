@@ -666,6 +666,42 @@ public class DadosPessoaisApiTests
         Assert.Equal(200, (int)r.StatusCode);
     }
 
+    // Chapa gravada com zero à esquerda ("021975") e consultada sem ("21975") é a mesma
+    // pessoa: o export tem que achar a folha, senão o direito de acesso sai vazio.
+    [Fact]
+    public async Task Exportar_por_chapa_sem_zero_encontra_folha_gravada_com_zero()
+    {
+        using var host = await CriarAsync();
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+            await store.SubstituirFolhaAsync(new FolhaDados
+            {
+                Nome = "09/2026",
+                Ano = 2026,
+                Mes = 9,
+                Lancamentos =
+                {
+                    new FolhaLancamentoDados
+                    {
+                        Chapa = "021975", Nome = "MARIA", Funcao = "AUXILIAR",
+                        Secao = "SETOR UM", Evento = "HE60", Horas = 3m, Valor = 700m,
+                    },
+                },
+            }, "admin");
+        }
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync("/api/admin/dados/exportar?chapa=21975");
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        var folha = doc.RootElement.GetProperty("folha").EnumerateArray().ToList();
+        Assert.Single(folha);
+        Assert.Equal("021975", folha[0].GetProperty("chapa").GetString());
+    }
+
     // ----- helpers ---------------------------------------------------------
 
     private static async Task SemearAsync(WebApplicationFactory<Program> factory,
