@@ -34,6 +34,7 @@ Levantado das entidades persistidas (verificável em `src/He.App/Domain/Modelos.
 | Active Directory | `sAMAccountName`, nome de exibição, `objectSid`, grupos | autenticar e definir o escopo de acesso do gestor |
 | Base de gestores do RH (`BASE_GESTOR`) | matrícula, nome, função de confiança, seção, situação (só a categoria Ativo / Afastado / Desligado) | definir quem é titular de função de confiança e o escopo hierárquico de acesso ao painel |
 | Acessos temporários (admin) | nome, seções, motivo, data de fim, quem concedeu | liberar acesso a substituto (férias, licença) com prazo e trilha |
+| Exclusões manuais de titular (admin) | matrícula (chave), nome normalizado, data da exclusão, quem excluiu | impedir que a próxima importação da BASE devolva o acesso de titular excluído a mão |
 | Uso do painel | usuário, data/hora, página, recorte consultado | trilha de acesso |
 | Operações administrativas | usuário, data/hora, ação, detalhe | trilha de auditoria |
 
@@ -64,6 +65,10 @@ mudar, não só o documento.
   LGPD exige que o controlador consiga demonstrá-la; purgá-los junto com o resto da trilha
   deixaria a operação indefensável numa fiscalização. `<<PENDENTE: prazo próprio para esses
   registros, a definir pelo DPO.>>`
+- **Exclusões manuais de titular** (`TitularesExcluidosManual`): mantidas enquanto a exclusão
+  estiver em vigor, inclusive entre importações da BASE de gestores. São removidas quando o
+  admin **reativa** o titular (`POST /api/admin/titulares/{id}/reativar`) ou quando a pessoa é
+  anonimizada. Não passam por purga automática.
 - Lançamentos de horas, folha e divergências: **sem purga automática**. São objeto do
   contrato de trabalho e o prazo é `<<PENDENTE: prazo de guarda definido pelo jurídico,
   considerando a prescrição trabalhista>>`.
@@ -90,8 +95,8 @@ o titular exerce o direito via RH, que opera o painel:
 
 | Direito | Como | Observação |
 |---|---|---|
-| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com o histórico de todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança, acessos temporários e as entradas de `AuditoriaAdmin` cujo SAM é o do titular (inclusive vinculação e desvinculação de conta feitas por auditor, com o autor em `por=`). **Não entram** na exportação automática as entradas gravadas com o SAM do autor, que citam o titular só no detalhe: concessão e revogação de acesso temporário (`conceder-acesso`, `revogar-acesso`) e exclusão de titular (`excluir-titular`). Se solicitadas, o auditor as recupera manualmente, buscando na trilha o `norm=` do titular no detalhe |
-| Eliminação / anonimização | `POST /api/admin/dados/anonimizar` | exige `motivo`; preserva agregados e a trilha de auditoria |
+| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com o histórico de todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança, acessos temporários, exclusões manuais de titular e as entradas de `AuditoriaAdmin` cujo SAM é o do titular (inclusive vinculação e desvinculação de conta feitas por auditor, com o autor em `por=`). **Não entram** na exportação automática as entradas gravadas com o SAM do autor, que citam o titular só no detalhe: concessão e revogação de acesso temporário (`conceder-acesso`, `revogar-acesso`) e exclusão de titular (`excluir-titular`). Se solicitadas, o auditor as recupera manualmente, buscando na trilha o `norm=` do titular no detalhe |
+| Eliminação / anonimização | `POST /api/admin/dados/anonimizar` | exige `motivo`; preserva agregados e a trilha de auditoria; remove também as exclusões manuais de titular |
 | Confirmação de tratamento | mesmo endpoint de acesso | 404 quando não há dado do titular |
 
 Portal de autoatendimento do titular está fora do escopo atual (dependeria da visão
