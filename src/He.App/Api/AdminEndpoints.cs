@@ -588,8 +588,9 @@ public static class AdminEndpoints
 
             var resultados = new List<object>();
             var tiposEncontrados = new HashSet<TipoPlanilha>();
-            var extrasRecusado = false;
+            var pendentes = new List<(string Arquivo, TipoPlanilha Tipo, MemoryStream Conteudo)>();
 
+            // Fase 1: detecta cada arquivo sem gravar nada.
             foreach (var arq in arquivos)
             {
                 if (arq.Length > 50_000_000)
@@ -598,64 +599,74 @@ public static class AdminEndpoints
                     continue;
                 }
 
-                using var ms = new MemoryStream();
+                var ms = new MemoryStream();
                 await arq.CopyToAsync(ms);
                 ms.Position = 0;
 
                 TipoPlanilha tipo;
                 try { tipo = PlanilhaDetector.Detectar(ms); ms.Position = 0; }
-                catch { resultados.Add(new { arquivo = arq.FileName, tipo = "Erro", erro = "Arquivo corrompido." }); continue; }
+                catch { ms.Dispose(); resultados.Add(new { arquivo = arq.FileName, tipo = "Erro", erro = "Arquivo corrompido." }); continue; }
 
                 if (tipo == TipoPlanilha.Desconhecido)
                 {
+                    ms.Dispose();
                     resultados.Add(new { arquivo = arq.FileName, tipo = "Desconhecido", erro = "Tipo não reconhecido." });
                     continue;
                 }
 
                 if (tiposEncontrados.Contains(tipo))
                 {
+                    ms.Dispose();
                     resultados.Add(new { arquivo = arq.FileName, tipo = tipo.ToString(), erro = $"Tipo duplicado ({tipo})." });
                     continue;
                 }
                 tiposEncontrados.Add(tipo);
+                pendentes.Add((arq.FileName, tipo, ms));
+            }
 
-                switch (tipo)
+            // Fase 2: extras e folha antes de divergências, qualquer que seja a ordem do envio.
+            // Divergência só grava depois de saber se o extras do mesmo envio foi recusado.
+            var extrasRecusado = false;
+            foreach (var p in pendentes.OrderBy(p => p.Tipo == TipoPlanilha.Divergencias))
+            {
+                using var ms = p.Conteudo;
+                switch (p.Tipo)
                 {
                     case TipoPlanilha.Extras:
                         if (nome.Length == 0)
                         {
-                            resultados.Add(new { arquivo = arq.FileName, tipo = "Extras", erro = "Campo 'nome' é obrigatório para planilha de extras." });
+                            resultados.Add(new { arquivo = p.Arquivo, tipo = "Extras", erro = "Campo 'nome' é obrigatório para planilha de extras." });
                             break;
                         }
                         if (!TentarData(inicio, out var ini) || !TentarData(fim, out var f))
                         {
-                            resultados.Add(new { arquivo = arq.FileName, tipo = "Extras", erro = "Datas 'inicio'/'fim' inválidas." });
+                            resultados.Add(new { arquivo = p.Arquivo, tipo = "Extras", erro = "Datas 'inicio'/'fim' inválidas." });
                             break;
                         }
                         var rExtras = await impExtras.ImportarAsync(ms, nome, ini, f, cu.Sam);
                         extrasRecusado = !rExtras.Sucesso;
-                        resultados.Add(new { arquivo = arq.FileName, tipo = "Extras", sucesso = rExtras.Sucesso, lancamentos = rExtras.Lancamentos, secoes = rExtras.Secoes, erros = rExtras.Erros, avisos = rExtras.Avisos, erro = rExtras.Erro });
+                        resultados.Add(new { arquivo = p.Arquivo, tipo = "Extras", sucesso = rExtras.Sucesso, lancamentos = rExtras.Lancamentos, secoes = rExtras.Secoes, erros = rExtras.Erros, avisos = rExtras.Avisos, erro = rExtras.Erro });
                         break;
 
                     case TipoPlanilha.Folha:
                         var rFolha = await impFolha.ImportarAsync(ms, string.IsNullOrWhiteSpace(competencia) ? null : competencia, cu.Sam);
-                        resultados.Add(new { arquivo = arq.FileName, tipo = "Folha", sucesso = rFolha.Sucesso, lancamentos = rFolha.Lancamentos, colaboradores = rFolha.Colaboradores, erros = rFolha.Erros, avisos = rFolha.Avisos, erro = rFolha.Erro });
+                        resultados.Add(new { arquivo = p.Arquivo, tipo = "Folha", sucesso = rFolha.Sucesso, lancamentos = rFolha.Lancamentos, colaboradores = rFolha.Colaboradores, erros = rFolha.Erros, avisos = rFolha.Avisos, erro = rFolha.Erro });
                         break;
 
                     case TipoPlanilha.Divergencias:
                         if (extrasRecusado)
                         {
-                            resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", sucesso = false, erro = DivergenciaImportacaoService.RecusadaPorExtras().Erro });
+                            resultados.Add(new { arquivo = p.Arquivo, tipo = "Divergências", sucesso = false, erro = DivergenciaImportacaoService.RecusadaPorExtras().Erro });
                             break;
                         }
                         var ativa = await store.AtivaAsync();
                         if (ativa is null)
                         {
-                            resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", erro = "Importe extras primeiro (necessária competência ativa)." });
+                            resultados.Add(new { arquivo = p.Arquivo, tipo = "Divergências", erro = "Importe extras primeiro (necessária competência ativa)." });
                             break;
                         }
                         var rDiv = await impDiv.ImportarAsync(ms, ativa.Id, ativa.PeriodoInicio, ativa.PeriodoFim, cu.Sam);
-                        resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", sucesso = rDiv.Sucesso, lancamentos = rDiv.Lancamentos, colaboradores = rDiv.Colaboradores, erros = rDiv.Erros, avisos = rDiv.Avisos, erro = rDiv.Erro });
+                        resultados.Add(new { arquivo = p.Arquivo, tipo = "Divergências", sucesso = rDiv.Sucesso, lancamentos = rDiv.Lancamentos, colaboradores = rDiv.Colaboradores, erros = rDiv.Erros, avisos = rDiv.Avisos, erro = rDiv.Erro });
                         break;
                 }
             }

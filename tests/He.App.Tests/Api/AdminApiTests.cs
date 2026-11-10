@@ -779,6 +779,40 @@ public class AdminApiTests
         Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().ToListAsync());
     }
 
+    // Ordem do envio não muda a regra: divergência enviada ANTES do extras recusado não grava.
+    [Fact]
+    public async Task Unificado_divergencia_antes_de_extras_recusado_nao_grava()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var divXlsx = new XlsxBuilder()
+            .ComDivergencias(DivCabecalho, DivLinha("000101", "PAULO", "SETOR UM"))
+            .Gerar().ToArray();
+        var extrasXlsx = new XlsxBuilder()
+            .ComMapa(("SECAO ALFA", "SUP A", Ger, "DIR A"))
+            .ComExtras(
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"),
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "3:00"))
+            .Gerar().ToArray();
+
+        var r = await c.UnificadoAsync("/api/admin/import-unificado", "Setembro/2026", "2026-08-20", "2026-09-19",
+            divXlsx, extrasXlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var resultados = doc.RootElement.GetProperty("resultados").EnumerateArray().ToList();
+        var div = resultados.Single(x => x.GetProperty("tipo").GetString() == "Divergências");
+        Assert.False(div.GetProperty("sucesso").GetBoolean());
+        Assert.Contains("a planilha de extras do mesmo envio foi recusada", div.GetProperty("erro").GetString());
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().ToListAsync());
+    }
+
     // ----- helpers ---------------------------------------------------------
 
     // Cabeçalho mínimo que o DivergenciaImportador aceita: sem PERIODO ele aborta
@@ -948,6 +982,28 @@ public class AdminApiTests
             var fileContent = new ByteArrayContent(arquivo);
             fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
             form.Add(fileContent, "arquivo", "he.xlsx");
+            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+            Anexar(req);
+            req.Headers.Add("X-XSRF-TOKEN", _xsrf!);
+            var r = await _http.SendAsync(req);
+            Coletar(r);
+            return r;
+        }
+
+        // Envio multi-arquivo na ordem dada (campo "arquivos", como o /import-unificado espera).
+        public async Task<HttpResponseMessage> UnificadoAsync(string url, string nome, string inicio, string fim, params byte[][] arquivos)
+        {
+            await GarantirXsrfAsync();
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(nome), "nome");
+            form.Add(new StringContent(inicio), "inicio");
+            form.Add(new StringContent(fim), "fim");
+            for (var i = 0; i < arquivos.Length; i++)
+            {
+                var fileContent = new ByteArrayContent(arquivos[i]);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                form.Add(fileContent, "arquivos", $"arq{i}.xlsx");
+            }
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
             Anexar(req);
             req.Headers.Add("X-XSRF-TOKEN", _xsrf!);
