@@ -94,6 +94,57 @@ public class PainelApiTests
     }
 
     [Fact]
+    public async Task Login_21_tentativas_do_mesmo_ip_com_usuarios_diferentes_da_429()
+    {
+        using var host = await CriarAsync(configFake: f => f.Ok = false);
+        using var c = new Cliente(host.Factory);
+
+        for (var i = 0; i < 20; i++)
+        {
+            var r = await c.PostJsonAsync("/api/login", new { usuario = "usuario" + i, senha = "x" });
+            Assert.Equal(401, (int)r.StatusCode);
+        }
+
+        var vigesimaPrimeira = await c.PostJsonAsync("/api/login", new { usuario = "outro", senha = "x" });
+        Assert.Equal(429, (int)vigesimaPrimeira.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_11_falhas_mesmo_usuario_ips_diferentes_da_429()
+    {
+        using var host = await CriarAsync(configFake: f => f.Ok = false,
+            config: new Dictionary<string, string?> { ["ForwardedHeaders:KnownNetwork"] = "0.0.0.0/0" });
+        using var c = new Cliente(host.Factory);
+
+        for (var i = 1; i <= 10; i++)
+        {
+            var r = await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" },
+                xForwardedFor: "10.0.0." + i);
+            Assert.Equal(401, (int)r.StatusCode);
+        }
+
+        var decimaPrimeira = await c.PostJsonAsync("/api/login", new { usuario = "edu", senha = "x" },
+            xForwardedFor: "10.0.0.99");
+        Assert.Equal(429, (int)decimaPrimeira.StatusCode);
+    }
+
+    [Fact]
+    public async Task Resposta_tem_permissions_policy_e_coop()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+
+        var r = await c.GetAsync("/api/antiforgery");
+
+        Assert.True(r.Headers.TryGetValues("Permissions-Policy", out var politicas));
+        var politica = string.Join(",", politicas);
+        foreach (var recurso in new[] { "camera=()", "microphone=()", "geolocation=()", "payment=()" })
+            Assert.Contains(recurso, politica);
+        Assert.True(r.Headers.TryGetValues("Cross-Origin-Opener-Policy", out var coop));
+        Assert.Equal("same-origin", coop.Single());
+    }
+
+    [Fact]
     public async Task Sem_sessao_me_e_dados_401()
     {
         using var host = await CriarAsync();
@@ -298,7 +349,8 @@ public class PainelApiTests
         return char.ToUpperInvariant(nome[0]) + nome[1..];
     }
 
-    private static async Task<Host> CriarAsync(bool usarFake = true, Action<FakeLdapLogin>? configFake = null)
+    private static async Task<Host> CriarAsync(bool usarFake = true, Action<FakeLdapLogin>? configFake = null,
+        IDictionary<string, string?>? config = null)
     {
         var dir = Path.Combine(Path.GetTempPath(), "he-api-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -311,6 +363,9 @@ public class PainelApiTests
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Production");
+            if (config is not null)
+                foreach (var kv in config)
+                    b.UseSetting(kv.Key, kv.Value);
             b.ConfigureServices(svc =>
             {
                 // O appsettings do content root vence a config de teste no WebApplicationFactory;
@@ -420,12 +475,14 @@ public class PainelApiTests
             return r;
         }
 
-        public async Task<HttpResponseMessage> PostJsonAsync(string url, object corpo)
+        public async Task<HttpResponseMessage> PostJsonAsync(string url, object corpo, string? xForwardedFor = null)
         {
             await GarantirXsrfAsync();
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(corpo) };
             Anexar(req);
             req.Headers.Add("X-XSRF-TOKEN", _xsrf!);
+            if (xForwardedFor is not null)
+                req.Headers.Add("X-Forwarded-For", xForwardedFor);
             var r = await _http.SendAsync(req);
             Coletar(r);
 

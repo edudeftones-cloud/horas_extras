@@ -1,4 +1,6 @@
 using System.Net;
+using System.Threading.RateLimiting;
+using He.App;
 using He.App.Api;
 using He.App.Data;
 using He.App.Health;
@@ -116,6 +118,23 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddMemoryCache();
 
+// Limite por IP no login (janela fixa de 1 min). Protege contra varredura de contas a partir de
+// um mesmo IP; o lockout por conta (AuthEndpoints) cobre a força bruta sobre um usuário.
+var limiteLoginPorIp = ConfigSeguro.Inteiro(builder.Configuration, 20, 1, out var avisoLimiteLogin,
+    "Auth:Login:LimitePorIpPorMinuto");
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = limiteLoginPorIp,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+});
+
 var keysDir = builder.Configuration["DataProtection:Path"] ?? "/data/keys";
 Directory.CreateDirectory(keysDir);
 builder.Services.AddDataProtection()
@@ -189,6 +208,8 @@ if (!app.Environment.IsDevelopment() && !Path.IsPathRooted(logsDir))
 }
 if (logAvisoRetencao is not null)
     app.Logger.LogWarning("Configuração de log corrigida: {Aviso}", logAvisoRetencao);
+if (avisoLimiteLogin is not null)
+    app.Logger.LogWarning("Configuração de login corrigida: {Aviso}", avisoLimiteLogin);
 if (!logEmArquivo)
     app.Logger.LogWarning("Log em arquivo desligado ({LogsDir}): {Erro}", logsDir, logErroDir);
 
@@ -229,6 +250,14 @@ catch (Exception ex)
 var headersPolicy = new HeaderPolicyCollection()
     .AddDefaultSecurityHeaders()
     .AddReferrerPolicyNoReferrer()
+    .AddPermissionsPolicy(p =>
+    {
+        p.AddCamera().None();
+        p.AddMicrophone().None();
+        p.AddGeolocation().None();
+        p.AddPayment().None();
+    })
+    .AddCrossOriginOpenerPolicy(x => x.SameOrigin())
     .AddContentSecurityPolicy(b =>
     {
         b.AddDefaultSrc().Self();
@@ -339,6 +368,7 @@ app.Use(async (ctx, next) =>
 
 app.UseStaticFiles(opcoesEstaticas);
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 AuthEndpoints.Map(app);

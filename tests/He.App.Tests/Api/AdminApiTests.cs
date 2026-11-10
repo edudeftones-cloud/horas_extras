@@ -946,6 +946,38 @@ public class AdminApiTests
         await store.SubstituirFolhaAsync(dados, "admin");
     }
 
+    [Fact]
+    public async Task Upload_com_razao_de_compressao_absurda_e_400()
+    {
+        using var host = await CriarAsync();
+        var xlsx = new XlsxBuilder()
+            .ComMapa(("SECAO ALFA", "SUP A", Ger, "DIR A"))
+            .ComExtras(("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"))
+            .Gerar().ToArray();
+        var bomba = ComEntradaDeZeros(xlsx, tamanho: 50_000_000);
+
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", bomba);
+        Assert.Equal(400, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        Assert.Contains("descompactado", doc.RootElement.GetProperty("erro").GetString());
+    }
+
+    private static byte[] ComEntradaDeZeros(byte[] xlsx, int tamanho)
+    {
+        using var ms = new MemoryStream();
+        ms.Write(xlsx, 0, xlsx.Length);
+        using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entrada = zip.CreateEntry("xl/bomba.bin", System.IO.Compression.CompressionLevel.SmallestSize);
+            using var fluxo = entrada.Open();
+            fluxo.Write(new byte[tamanho]);
+        }
+        return ms.ToArray();
+    }
+
     private static JsonDocument Json(string body) => JsonDocument.Parse(body);
 
     private sealed class Host : IDisposable

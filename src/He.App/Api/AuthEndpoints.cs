@@ -13,6 +13,11 @@ public sealed record LoginDto(string Usuario, string Senha);
 
 public static class AuthEndpoints
 {
+    // Lockout por usuário, independente do IP: um atacante com muitos IPs não ganha tentativas
+    // extras sobre a mesma conta. Limite por par usuário+IP continua valendo (5 falhas).
+    internal const int MaxFalhasPorUsuario = 10;
+    private static readonly TimeSpan JanelaLockout = TimeSpan.FromMinutes(15);
+
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/antiforgery", (IAntiforgery f, HttpContext c) =>
@@ -29,8 +34,9 @@ public static class AuthEndpoints
                     return Results.Json(new { erro = "Usuário ou senha inválidos." }, statusCode: 401);
 
                 var chave = "lock:" + LdapLoginService.SamDe(d.Usuario) + ":" + ctx.Connection.RemoteIpAddress;
+                var chaveUsuario = ChaveLockoutUsuario(d.Usuario);
                 var falhas = cache.Get<int>(chave);
-                if (falhas >= 5)
+                if (falhas >= 5 || cache.Get<int>(chaveUsuario) >= MaxFalhasPorUsuario)
                     return Results.Json(new { erro = "Muitas tentativas. Tente novamente em 15 minutos." },
                         statusCode: 429);
 
@@ -52,12 +58,14 @@ public static class AuthEndpoints
 
                 if (u == null)
                 {
-                    cache.Set(chave, falhas + 1, TimeSpan.FromMinutes(15));
+                    cache.Set(chave, falhas + 1, JanelaLockout);
+                    cache.Set(chaveUsuario, cache.Get<int>(chaveUsuario) + 1, JanelaLockout);
                     await TrilhaAsync(store, LdapLoginService.SamDe(d.Usuario), "", "tentativa");
                     return Results.Json(new { erro = "Usuário ou senha inválidos." }, statusCode: 401);
                 }
 
                 cache.Remove(chave);
+                cache.Remove(chaveUsuario);
 
                 var auditor = EhAuditor(u.Grupos, cfg);
                 var claims = new List<Claim>
@@ -78,7 +86,8 @@ public static class AuthEndpoints
                 await TrilhaAsync(store, u.Sam, u.DisplayName, "login");
                 return Results.Ok(new { papel = auditor ? "auditor" : "gestor" });
             })
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting("login");
 
         app.MapPost("/api/logout", async (HttpContext ctx, IAntiforgery af) =>
             {
@@ -89,6 +98,9 @@ public static class AuthEndpoints
             })
             .RequireAuthorization();
     }
+
+    private static string ChaveLockoutUsuario(string usuario)
+        => "lockuser:" + LdapLoginService.SamDe(usuario);
 
     private static bool EhAuditor(List<string> grupos, IConfiguration cfg)
     {
