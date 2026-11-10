@@ -1041,7 +1041,9 @@ public class DadosPessoaisApiTests
         public void Dispose()
         {
             Factory.Dispose();
-            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+            // Pools guardam handles de arquivo: sem limpar, o Directory.Delete falha no Windows.
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(dir, recursive: true);
         }
     }
 
