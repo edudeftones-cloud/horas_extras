@@ -222,6 +222,28 @@ public class AcessosApiTests
     }
 
     [Fact]
+    public async Task Pessoas_lista_titulares_da_base_mesmo_sem_competencia()
+    {
+        // Base do RH importada antes da 1ª planilha mensal: os titulares precisam aparecer na
+        // aba Gestores para serem vinculados ao AD (antes: 404 semCompetencia e tela vazia).
+        using var host = await CriarAsync();
+        using var adm = await LogarAsync(host);
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(), confirmar: true)).StatusCode);
+
+        var r = await adm.GetAsync("/api/admin/pessoas");
+        Assert.Equal(200, (int)r.StatusCode);
+        var root = Json(await r.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("competenciaId").ValueKind);
+        var alef = root.GetProperty("pessoas").EnumerateArray()
+            .Single(x => x.GetProperty("normNome").GetString() == Encarregado);
+        Assert.Equal(new[] { "titular" }, alef.GetProperty("origens").EnumerateArray().Select(o => o.GetString()).ToArray());
+        Assert.Equal(1, alef.GetProperty("numeroSecoes").GetInt32());
+
+        // Competência pedida explicitamente e inexistente continua 404.
+        Assert.Equal(404, (int)(await adm.GetAsync("/api/admin/pessoas?competenciaId=999")).StatusCode);
+    }
+
+    [Fact]
     public async Task Importar_base_invalida_e_400_com_erros()
     {
         using var host = await CriarAsync();

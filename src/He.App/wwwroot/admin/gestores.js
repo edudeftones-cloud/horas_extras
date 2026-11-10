@@ -52,7 +52,7 @@
     tb.innerHTML = '';
     $('tcount').textContent = '';
     vazio.hidden = false;
-    vazio.innerHTML = '<b>Nenhuma competência cadastrada.</b><br>Importe uma planilha em <a class="link" href="import.html">Importar</a> para começar.';
+    vazio.innerHTML = '<b>Ninguém com acesso previsto ainda.</b><br>Importe a planilha mensal ou a base de gestores do RH em <a class="link" href="import.html">Importar</a> para começar.';
     $('tool-note').textContent = 'Nenhuma competência disponível.';
   }
 
@@ -61,7 +61,9 @@
     const cur = comp.value;
     comp.innerHTML = lista.map(c => '<option value="' + c.id + '"' + (c.ativa ? ' data-ativa="1"' : '') + '>' + esc(c.nome) + '</option>').join('')
       || '<option value="">—</option>';
-    if (lista.length === 0) { mostrarSemCompensa(); return; }
+    // Sem competência ainda: os titulares da base do RH e os acessos temporários continuam
+    // listados (precisam ser vinculados ao AD antes da 1ª planilha mensal).
+    if (lista.length === 0) { await carregarPessoas(); return; }
     const ativa = lista.find(c => c.ativa);
     const fromUrl = param('comp');
     comp.value = lista.some(c => String(c.id) === fromUrl) ? fromUrl
@@ -72,12 +74,16 @@
   async function carregarPessoas() {
     aviso(erro, '', '');
     const id = comp.value;
-    if (!id) { mostrarSemCompensa(); return; }
-    setParam('comp', id);
-    const nomeComp = comp.options[comp.selectedIndex]?.textContent || id;
-    $('tool-note').textContent = 'Pessoas-líder da competência ' + nomeComp + '.';
+    if (id) {
+      setParam('comp', id);
+      const nomeComp = comp.options[comp.selectedIndex]?.textContent || id;
+      $('tool-note').textContent = 'Pessoas-líder da competência ' + nomeComp + '.';
+    } else {
+      $('tool-note').textContent = 'Nenhuma competência importada: listando só titulares da base do RH e acessos temporários.';
+    }
     try {
       const r = await api('/api/admin/pessoas' + qs({ competenciaId: id }));
+      if (!id && !(r.pessoas || []).length) { mostrarSemCompensa(); return; }
       renderPessoas(r.pessoas || []);
     } catch (e) {
       tb.innerHTML = '';

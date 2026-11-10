@@ -235,12 +235,15 @@ public static class AdminEndpoints
             ctx.Response.Headers.CacheControl = "no-store";
 
             var comp = await store.ResolverAsync(competenciaId);
-            if (comp is null)
+            // Competência pedida e inexistente é erro; sem nenhuma competência ainda (base do RH
+            // importada antes da 1ª planilha mensal) a lista sai só com titulares e acessos
+            // temporários — senão eles não aparecem para vincular ao AD.
+            if (comp is null && competenciaId is not null)
                 return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
 
             // União: mapa mensal da competência + titulares da base do RH + acessos manuais vigentes.
             var pessoas = await AcessosEndpoints.PessoasAsync(comp, store, st, acesso.Hoje());
-            return Results.Ok(new { competenciaId = comp.Id, pessoas });
+            return Results.Ok(new { competenciaId = comp?.Id, pessoas });
         });
 
         admin.MapGet("/ad/search", async (string? q, HttpContext ctx, IAdSearch ad, HeStore store,
