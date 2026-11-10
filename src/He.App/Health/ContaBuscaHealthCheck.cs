@@ -47,7 +47,7 @@ public sealed class ContaBuscaHealthCheck(
                 log.LogError("LDAP: credencial da conta de busca rejeitada (Auth:Ldap:SearchPassword). Login de todos os usuários vai falhar.");
                 return HealthCheckResult.Degraded("Credencial da conta de busca LDAP rejeitada.");
             default:
-                log.LogWarning("LDAP: conta de busca indisponível (DC inacessível ou falha de bind). Verificar DC.");
+                log.LogWarning("LDAP: verificação da conta de busca não concluiu. Causa registrada em AdSearchService.");
                 return HealthCheckResult.Degraded("Conta de busca LDAP indisponível.");
         }
     }

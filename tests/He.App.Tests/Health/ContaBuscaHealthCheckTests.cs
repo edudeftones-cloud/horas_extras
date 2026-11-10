@@ -11,6 +11,7 @@ using He.App.Identity;
 using He.App.Tests.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -20,10 +21,17 @@ using Microsoft.Extensions.Logging;
 
 namespace He.App.Tests.Health;
 
-public class ContaBuscaHealthCheckTests
+public class ContaBuscaHealthCheckTests : IDisposable
 {
     private const string MensagemCredencial =
         "LDAP: credencial da conta de busca rejeitada (Auth:Ldap:SearchPassword). Login de todos os usuários vai falhar.";
+
+    private readonly List<MemoryCache> _caches = new();
+
+    public void Dispose()
+    {
+        foreach (var cache in _caches) cache.Dispose();
+    }
 
     [Fact]
     public async Task Credencial_rejeitada_e_Degraded_e_loga_erro()
@@ -109,10 +117,63 @@ public class ContaBuscaHealthCheckTests
     private static IConfiguration Configuracao(Dictionary<string, string?> valores)
         => new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
 
-    private static ContaBuscaHealthCheck Criar(
+    private ContaBuscaHealthCheck Criar(
         IContaBuscaVerificador verificador, FakeLogger<ContaBuscaHealthCheck> log, IConfiguration cfg)
-        => new(verificador, new MemoryCache(new MemoryCacheOptions()), cfg, log);
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        _caches.Add(cache);
+        return new ContaBuscaHealthCheck(verificador, cache, cfg, log);
+    }
 
+}
+
+public class AdSearchVerificacaoTests
+{
+    private const string Servidor = "127.0.0.1:1"; // porta fechada: conexão recusa sem tocar em DC
+
+    [Theory]
+    [InlineData("", "senha")]
+    [InlineData("svc", "")]
+    [InlineData("  ", "senha")]
+    [InlineData("svc", null)]
+    public async Task Credencial_de_busca_vazia_e_CredencialRejeitada_sem_bind(string? usuario, string? senha)
+    {
+        // Sem a checagem prévia, o bind anônimo/vazio poderia responder Ok; aqui o servidor
+        // inalcançável faria o resultado ser Indisponivel se houvesse tentativa de bind.
+        var servico = Criar(usuario, senha, new FakeLogger<AdSearchService>());
+
+        var status = await servico.VerificarAsync(CancellationToken.None);
+
+        Assert.Equal(ContaBuscaStatus.CredencialRejeitada, status);
+    }
+
+    [Fact]
+    public async Task Falha_de_conexao_e_Indisponivel_logando_tipo_sem_expor_senha()
+    {
+        const string senha = "senha-secreta-de-teste";
+        var log = new FakeLogger<AdSearchService>();
+        var servico = Criar("svc", senha, log);
+
+        var status = await servico.VerificarAsync(CancellationToken.None);
+
+        Assert.Equal(ContaBuscaStatus.Indisponivel, status);
+        var aviso = Assert.Single(log.Entries, e => e.Level == LogLevel.Warning);
+        Assert.Contains("Verificação da conta de busca falhou", aviso.Message);
+        Assert.Contains("codigo", aviso.Message);
+        Assert.DoesNotContain(senha, aviso.Message);
+    }
+
+    private static AdSearchService Criar(string? usuario, string? senha, FakeLogger<AdSearchService> log)
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Auth:Ldap:UseSsl"] = "true",
+            ["Auth:Ldap:Server"] = Servidor,
+            ["Auth:Ldap:SearchUser"] = usuario,
+            ["Auth:Ldap:SearchPassword"] = senha,
+        }).Build();
+        return new AdSearchService(cfg, log);
+    }
 }
 
 internal sealed class FakeVerificador(ContaBuscaStatus status) : IContaBuscaVerificador
@@ -174,7 +235,8 @@ public class ContaBuscaHealthApiTests
         }
         finally
         {
-            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(dir, recursive: true);
         }
     }
 }

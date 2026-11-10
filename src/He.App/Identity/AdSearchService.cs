@@ -3,16 +3,19 @@ using System.DirectoryServices.Protocols;
 using System.Linq;
 using System.Net;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Identity;
 
 public sealed class AdSearchService : IAdSearch, IContaBuscaVerificador
 {
     private readonly IConfiguration _cfg;
+    private readonly ILogger<AdSearchService> _log;
 
-    public AdSearchService(IConfiguration cfg)
+    public AdSearchService(IConfiguration cfg, ILogger<AdSearchService> log)
     {
         _cfg = cfg;
+        _log = log;
         if (!cfg.GetValue("Auth:Ldap:UseSsl", false))
             throw new InvalidOperationException(
                 "Auth:Ldap:UseSsl precisa ser true — busca LDAP sem TLS é proibida (fail-closed).");
@@ -54,11 +57,18 @@ public sealed class AdSearchService : IAdSearch, IContaBuscaVerificador
     // demais falhas (rede, DC, TLS) = indisponível. Nunca loga a senha nem o DN.
     public async Task<ContaBuscaStatus> VerificarAsync(CancellationToken ct)
     {
+        var usuario = _cfg["Auth:Ldap:SearchUser"];
+        var senha = _cfg["Auth:Ldap:SearchPassword"];
+        // Sem bind com credencial vazia: bind simples com senha vazia é bind anônimo, que o AD
+        // costuma aceitar, e isso daria Ok falso com a senha de busca de fato ausente.
+        if (string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(senha))
+            return ContaBuscaStatus.CredencialRejeitada;
+
         return await Task.Run(() =>
         {
             try
             {
-                using var busca = NovaConexao(_cfg["Auth:Ldap:SearchUser"]!, _cfg["Auth:Ldap:SearchPassword"]!);
+                using var busca = NovaConexao(usuario, senha);
                 busca.Bind();
                 return ContaBuscaStatus.Ok;
             }
@@ -66,8 +76,10 @@ public sealed class AdSearchService : IAdSearch, IContaBuscaVerificador
             {
                 return ContaBuscaStatus.CredencialRejeitada;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                _log.LogWarning("Verificação da conta de busca falhou: {Tipo} (codigo {Codigo})",
+                    ex.GetType().Name, (ex as LdapException)?.ErrorCode);
                 return ContaBuscaStatus.Indisponivel;
             }
         }, ct);
