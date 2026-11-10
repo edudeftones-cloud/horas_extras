@@ -17,8 +17,10 @@ public sealed class AnonimizacaoResultado
     public int Vinculos { get; set; }
     public int Titulares { get; set; }
     public int AcessosManuais { get; set; }
+    public int ExclusoesManuais { get; set; }
 
-    public int Total => Lancamentos + Folha + Divergencias + Eventos + Vinculos + Titulares + AcessosManuais;
+    public int Total => Lancamentos + Folha + Divergencias + Eventos + Vinculos + Titulares + AcessosManuais
+        + ExclusoesManuais;
 }
 
 /// Anonimização de dado pessoal (LGPD, direito ao esquecimento).
@@ -146,6 +148,13 @@ public sealed class AnonimizacaoService(AppDbContext db, ISalLgpd sal, ILogger<A
             db.AcessosManuais.RemoveRange(acessos);
             res.AcessosManuais = acessos.Count;
 
+            // Exclusão manual guarda nome normalizado e chapa: também é dado da pessoa.
+            var chavesChapa = chapas.Select(Texto.ChaveChapa).Where(k => k.Length > 0).ToList();
+            var exclusoes = await db.TitularesExcluidosManual
+                .Where(m => chavesChapa.Contains(m.ChaveChapa) || normsDoTitular.Contains(m.NormNome)).ToListAsync(ct);
+            db.TitularesExcluidosManual.RemoveRange(exclusoes);
+            res.ExclusoesManuais = exclusoes.Count;
+
             // Trilha: pseudônimo + motivo + contagens. O nome original NÃO entra aqui —
             // seria desfazer a anonimização dentro da própria prova de que ela aconteceu.
             db.AuditoriaAdmin.Add(new AuditoriaAdmin
@@ -157,7 +166,7 @@ public sealed class AnonimizacaoService(AppDbContext db, ISalLgpd sal, ILogger<A
                         + $"chapas={(chapas.Count > 0 ? string.Join('/', chapas) : "-")}; "
                         + $"lancamentos={res.Lancamentos}; folha={res.Folha}; "
                         + $"divergencias={res.Divergencias}; eventos={res.Eventos}; vinculos={res.Vinculos}; "
-                        + $"titulares={res.Titulares}; acessos={res.AcessosManuais}",
+                        + $"titulares={res.Titulares}; acessos={res.AcessosManuais}; exclusoes={res.ExclusoesManuais}",
             });
 
             await db.SaveChangesAsync(ct);

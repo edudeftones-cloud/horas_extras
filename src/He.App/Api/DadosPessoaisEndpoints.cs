@@ -43,6 +43,8 @@ public static class DadosPessoaisEndpoints
     internal sealed record AcessoTemporarioDto(string Nome, string Secoes, string Motivo, DateOnly? ValidoAte,
         DateTime CriadoEm, string CriadoPor);
 
+    internal sealed record ExclusaoManualDto(string ChaveChapa, string NormNome, DateTime ExcluidoEm, string Por);
+
     public sealed record AnonimizarDto(string? Sam, string? Chapa, string? Motivo);
 
     internal sealed record ExportDto(
@@ -54,7 +56,8 @@ public static class DadosPessoaisEndpoints
         List<EventoAcessoDto> EventosAcesso,
         List<AuditoriaDto> Auditoria,
         List<FuncaoConfiancaDto> FuncoesConfianca,
-        List<AcessoTemporarioDto> AcessosTemporarios);
+        List<AcessoTemporarioDto> AcessosTemporarios,
+        List<ExclusaoManualDto> ExclusoesManuais);
 
     public static void Map(WebApplication app)
     {
@@ -188,6 +191,7 @@ public static class DadosPessoaisEndpoints
                     vinculos = res.Vinculos,
                     titulares = res.Titulares,
                     acessosTemporarios = res.AcessosManuais,
+                    exclusoesManuais = res.ExclusoesManuais,
                     total = res.Total,
                 },
             });
@@ -250,6 +254,12 @@ public static class DadosPessoaisEndpoints
             ? new List<AcessoManual>()
             : await db.AcessosManuais.AsNoTracking().Where(a => norms.Contains(a.NormNome)).OrderBy(a => a.Id).ToListAsync();
 
+        // Exclusões manuais: mesma chave de resolução da BASE (chapa ou nome normalizado).
+        var chavesChapa = chapas.Select(Texto.ChaveChapa).Where(k => k.Length > 0).ToList();
+        var exclusoes = await db.TitularesExcluidosManual.AsNoTracking()
+            .Where(m => chavesChapa.Contains(m.ChaveChapa) || norms.Contains(m.NormNome))
+            .OrderBy(m => m.Id).ToListAsync();
+
         var nomeTitular = lancs.FirstOrDefault()?.Nome
             ?? folha.FirstOrDefault()?.Nome
             ?? divs.FirstOrDefault()?.Nome
@@ -284,7 +294,8 @@ public static class DadosPessoaisEndpoints
             funcoes.Select(t => new FuncaoConfiancaDto(t.Chapa, t.Nome, t.Funcao, t.DescricaoSecao,
                 t.Situacao, t.Excluido)).ToList(),
             acessosTemp.Select(a => new AcessoTemporarioDto(a.Nome, a.Secoes, a.Motivo, a.ValidoAte,
-                a.CriadoEm, a.CriadoPor)).ToList());
+                a.CriadoEm, a.CriadoPor)).ToList(),
+            exclusoes.Select(m => new ExclusaoManualDto(m.ChaveChapa, m.NormNome, m.ExcluidoEm, m.Por)).ToList());
     }
 
     /// Valida a entrada da anonimização: exatamente um identificador e motivo preenchido.

@@ -149,6 +149,55 @@ public class DadosPessoaisApiTests
         Assert.Single(doc.RootElement.GetProperty("vinculos").EnumerateArray());
     }
 
+    // Exclusão manual da BASE de gestores guarda chapa e nome: entra no export e some na anonimização.
+    [Fact]
+    public async Task Export_inclui_exclusoes_manuais_do_titular()
+    {
+        using var host = await CriarAsync();
+        await SemearAsync(host.Factory);
+        await SemearExclusaoManualAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync($"/api/admin/dados/exportar?chapa={ChapaTitular}");
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        var exclusao = Assert.Single(doc.RootElement.GetProperty("exclusoesManuais").EnumerateArray());
+        Assert.Equal("101", exclusao.GetProperty("chaveChapa").GetString());
+        Assert.Equal("admin", exclusao.GetProperty("por").GetString());
+    }
+
+    [Fact]
+    public async Task Anonimizar_remove_exclusoes_manuais_do_titular()
+    {
+        using var host = await CriarAsync();
+        await SemearAsync(host.Factory);
+        await SemearExclusaoManualAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar", new { chapa = ChapaTitular, motivo = "teste" });
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        Assert.Equal(1, doc.RootElement.GetProperty("anonimizados").GetProperty("exclusoesManuais").GetInt32());
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.TitularesExcluidosManual.ToListAsync());
+    }
+
+    private static async Task SemearExclusaoManualAsync(WebApplicationFactory<Program> factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.TitularesExcluidosManual.Add(new TitularExcluidoManual
+        {
+            ChaveChapa = Texto.ChaveChapa(ChapaTitular), NormNome = Texto.Norm(NomeTitular),
+            ExcluidoEm = DateTime.UtcNow, Por = "admin",
+        });
+        await db.SaveChangesAsync();
+    }
+
     // Homonimos: o vinculo AD casa por NOME, nao por matricula. Entregar o conjunto inteiro
     // devolveria o historico de outra pessoa a quem pediu o seu.
     [Fact]
