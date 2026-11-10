@@ -112,7 +112,8 @@ public static class DadosPessoaisEndpoints
         });
 
         grupo.MapPost("/anonimizar", async (HttpContext ctx, IAntiforgery af, IConfiguration cfg,
-                AnonimizacaoService svc, TitularService titulares, ICurrentUser cu, AnonimizarDto dto) =>
+                AnonimizacaoService svc, TitularService titulares, HeStore store, ICurrentUser cu,
+                AnonimizarDto dto) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
 
@@ -128,28 +129,29 @@ public static class DadosPessoaisEndpoints
             // (`Lgpd__AnonimizacaoHabilitada=` ou `=1`), o que viraria 500 em vez de
             // comportamento definido. Qualquer coisa que não seja "true" deixa desligado —
             // numa flag de segurança, o lado seguro da dúvida é não executar.
+            // Antiforgery e validação rodam ANTES da flag: o pedido de eliminação precisa ser
+            // registrado mesmo com a operação desligada, e só pedido bem-formado é registrado.
+            if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
+
+            if (ValidarEntradaAnonimizacao(dto) is { } erroEntrada) return erroEntrada;
+
             if (!AnonimizacaoHabilitada(cfg))
+            {
+                // Pedido registrado sem nome: só os identificadores que o operador informou.
+                await store.GravarAuditoriaAsync(new AuditoriaAdmin
+                {
+                    Utc = DateTime.UtcNow,
+                    SamAccountName = cu.Sam,
+                    Acao = "lgpd-eliminacao-pedido",
+                    Detalhe = $"sam={Identificador(dto.Sam)};chapa={Identificador(dto.Chapa)};flag=off",
+                });
                 return Results.Json(new
                 {
                     erro = "Anonimização desabilitada nesta instalação. A operação é "
                          + "irreversível e aguarda validação do encarregado de dados (DPO). "
                          + "Habilite com Lgpd__AnonimizacaoHabilitada=true após o aval.",
                 }, statusCode: 503);
-
-            if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
-
-            var temSam = !string.IsNullOrWhiteSpace(dto.Sam);
-            var temChapa = !string.IsNullOrWhiteSpace(dto.Chapa);
-            if (temSam == temChapa)
-                return Results.Json(new
-                {
-                    erro = "Informe exatamente um: 'sam' (usuário AD) ou 'chapa' (matrícula)."
-                }, statusCode: 400);
-
-            // Motivo é o que justifica a operação numa eventual fiscalização: sem ele a
-            // trilha registra uma exclusão de dado pessoal sem base declarada.
-            if (string.IsNullOrWhiteSpace(dto.Motivo))
-                return Results.Json(new { erro = "Campo 'motivo' é obrigatório." }, statusCode: 400);
+            }
 
             var titular = await titulares.ResolverAsync(dto.Sam?.Trim(), dto.Chapa?.Trim(), ctx.RequestAborted);
 
@@ -284,6 +286,30 @@ public static class DadosPessoaisEndpoints
             acessosTemp.Select(a => new AcessoTemporarioDto(a.Nome, a.Secoes, a.Motivo, a.ValidoAte,
                 a.CriadoEm, a.CriadoPor)).ToList());
     }
+
+    /// Valida a entrada da anonimização: exatamente um identificador e motivo preenchido.
+    /// Devolve o erro 400 ou null quando a entrada é válida.
+    internal static IResult? ValidarEntradaAnonimizacao(AnonimizarDto dto)
+    {
+        var temSam = !string.IsNullOrWhiteSpace(dto.Sam);
+        var temChapa = !string.IsNullOrWhiteSpace(dto.Chapa);
+        if (temSam == temChapa)
+            return Results.Json(new
+            {
+                erro = "Informe exatamente um: 'sam' (usuário AD) ou 'chapa' (matrícula)."
+            }, statusCode: 400);
+
+        // Motivo é o que justifica a operação numa eventual fiscalização: sem ele a
+        // trilha registra uma exclusão de dado pessoal sem base declarada.
+        if (string.IsNullOrWhiteSpace(dto.Motivo))
+            return Results.Json(new { erro = "Campo 'motivo' é obrigatório." }, statusCode: 400);
+
+        return null;
+    }
+
+    /// Identificador para a trilha: o valor informado sem espaços, ou "-" quando ausente.
+    internal static string Identificador(string? valor)
+        => string.IsNullOrWhiteSpace(valor) ? "-" : valor.Trim();
 
     /// A anonimização só roda com `Lgpd:AnonimizacaoHabilitada` explicitamente "true".
     /// Ausente, vazio ou com qualquer outro valor → desligada, sem lançar.

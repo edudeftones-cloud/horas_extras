@@ -79,6 +79,10 @@ public sealed class AnonimizacaoService(AppDbContext db, ISalLgpd sal, ILogger<A
             var divs = chapas.Count == 0 ? new List<DivergenciaLancamento>()
                 : await db.DivergenciaLancamentos.Where(l => chapas.Contains(l.Chapa)).ToListAsync(ct);
 
+            // Capturado ANTES de sobrescrever Nome: depois disso os nomes reais já não existem
+            // nas linhas e não há como casar o Recorte dos eventos de outros usuários.
+            var nomesNorm = NomesNormalizadosDo(titular, lancs, folha, divs);
+
             foreach (var l in lancs)
             {
                 l.Nome = pseudo;
@@ -118,15 +122,7 @@ public sealed class AnonimizacaoService(AppDbContext db, ISalLgpd sal, ILogger<A
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var eventos = samsDoTitular.Count == 0
-                ? new List<EventoAcesso>()
-                : await db.EventosAcesso.Where(e => samsDoTitular.Contains(e.SamAccountName)).ToListAsync(ct);
-            foreach (var e in eventos)
-            {
-                e.SamAccountName = pseudo;
-                e.DisplayName = pseudo;
-                res.Eventos++;
-            }
+            res.Eventos = await PseudonimizarEventosAsync(samsDoTitular, nomesNorm, pseudo, ct);
 
             // Vínculo é o que liga a conta AD à pessoa na planilha: some por inteiro.
             foreach (var v in titular.Vinculos)
@@ -180,5 +176,43 @@ public sealed class AnonimizacaoService(AppDbContext db, ISalLgpd sal, ILogger<A
             pseudo, res.Total, res.Lancamentos, res.Folha, res.Divergencias, res.Eventos, res.Vinculos);
 
         return res;
+    }
+
+    /// Nomes normalizados do titular: os de todas as linhas de lançamento e os dos vínculos AD.
+    private static HashSet<string> NomesNormalizadosDo(ResolucaoTitular titular,
+        List<Lancamento> lancs, List<FolhaLancamento> folha, List<DivergenciaLancamento> divs)
+        => lancs.Select(l => l.Nome)
+            .Concat(folha.Select(l => l.Nome))
+            .Concat(divs.Select(l => l.Nome))
+            .Concat(titular.Vinculos.Select(v => v.NormNome))
+            .Select(n => Texto.Norm(n))
+            .Where(n => n.Length > 0)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// Eventos do próprio titular (por SAM) saem por inteiro. Além deles, o Recorte de
+    /// eventos de QUALQUER usuário que seja o nome do titular também é pseudonimizado.
+    /// Devolve a quantidade de eventos alterados.
+    private async Task<int> PseudonimizarEventosAsync(List<string> sams, ISet<string> nomesNorm,
+        string pseudo, CancellationToken ct)
+    {
+        var doTitular = sams.Count == 0
+            ? new List<EventoAcesso>()
+            : await db.EventosAcesso.Where(e => sams.Contains(e.SamAccountName)).ToListAsync(ct);
+        foreach (var e in doTitular)
+        {
+            e.SamAccountName = pseudo;
+            e.DisplayName = pseudo;
+            if (nomesNorm.Contains(Texto.Norm(e.Recorte))) e.Recorte = pseudo;
+        }
+
+        // Texto.Norm não é traduzível para SQL: carrega só eventos com Recorte preenchido.
+        var idsDoTitular = doTitular.Select(e => e.Id).ToHashSet();
+        var comRecorte = await db.EventosAcesso.Where(e => e.Recorte != "").ToListAsync(ct);
+        var outros = comRecorte
+            .Where(e => !idsDoTitular.Contains(e.Id) && nomesNorm.Contains(Texto.Norm(e.Recorte)))
+            .ToList();
+        foreach (var e in outros) e.Recorte = pseudo;
+
+        return doTitular.Count + outros.Count;
     }
 }

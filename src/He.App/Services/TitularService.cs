@@ -72,11 +72,7 @@ public sealed class TitularService(AppDbContext db)
 
         // Texto.Norm não é traduzível para SQL, então a normalização acontece em memória.
         // Projeta só (Chapa, Nome) distintos — não as entidades — para não carregar a tabela.
-        var pares = await db.Lancamentos
-            .Where(l => l.Nome != "" && l.Chapa != "")
-            .Select(l => new { l.Chapa, l.Nome })
-            .Distinct()
-            .ToListAsync(ct);
+        var pares = await ParesChapaNomeAsync(ct);
 
         var chapasDoNome = pares
             .Where(x => Texto.Norm(x.Nome) == norm)
@@ -91,6 +87,26 @@ public sealed class TitularService(AppDbContext db)
         var grafias = await GrafiasDaChaveAsync(chaves, ct);
 
         return new ResolucaoTitular(grafias, vinculos, Ambiguo: chaves.Count > 1);
+    }
+
+    /// Pares (Chapa, Nome) distintos das três tabelas de lançamento. Titular só com folha ou
+    /// só com divergência também precisa ser achado pelo nome do vínculo AD.
+    private async Task<List<(string Chapa, string Nome)>> ParesChapaNomeAsync(CancellationToken ct)
+    {
+        var extras = await db.Lancamentos
+            .Where(l => l.Nome != "" && l.Chapa != "")
+            .Select(l => new { l.Chapa, l.Nome }).Distinct().ToListAsync(ct);
+        var folha = await db.FolhaLancamentos
+            .Where(l => l.Nome != "" && l.Chapa != "")
+            .Select(l => new { l.Chapa, l.Nome }).Distinct().ToListAsync(ct);
+        var divs = await db.DivergenciaLancamentos
+            .Where(l => l.Nome != "" && l.Chapa != "")
+            .Select(l => new { l.Chapa, l.Nome }).Distinct().ToListAsync(ct);
+
+        return extras.Concat(folha).Concat(divs)
+            .Select(x => (x.Chapa, x.Nome))
+            .Distinct()
+            .ToList();
     }
 
     /// Todas as grafias gravadas (Lancamentos, FolhaLancamentos, DivergenciaLancamentos) cuja

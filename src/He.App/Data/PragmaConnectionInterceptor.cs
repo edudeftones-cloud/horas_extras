@@ -33,6 +33,7 @@ public sealed class PragmaConnectionInterceptor : DbConnectionInterceptor
             PRAGMA journal_mode=WAL;
             PRAGMA synchronous=NORMAL;
             PRAGMA foreign_keys=ON;
+            PRAGMA secure_delete=ON;
             """;
         cmd.ExecuteNonQuery();
     }

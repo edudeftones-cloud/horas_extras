@@ -702,6 +702,122 @@ public class DadosPessoaisApiTests
         Assert.Equal("021975", folha[0].GetProperty("chapa").GetString());
     }
 
+    // Recorte de evento de outro gestor com o nome do titular: o nome tem que sair junto.
+    [Fact]
+    public async Task Anonimizar_limpa_nome_do_titular_no_recorte_de_outros_gestores()
+    {
+        using var host = await CriarAsync();
+        await SemearAsync(host.Factory);
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.EventosAcesso.Add(new EventoAcesso
+            {
+                Utc = DateTime.UtcNow, SamAccountName = "gestor.ad", DisplayName = "Gestor",
+                Tipo = "filtro", Pagina = "/painel.html", Recorte = NomeTitular,
+            });
+            await db.SaveChangesAsync();
+        }
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar",
+            new { chapa = ChapaTitular, motivo = "teste" });
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        var pseudo = doc.RootElement.GetProperty("pseudonimo").GetString()!;
+
+        using var scope2 = host.Factory.Services.CreateScope();
+        var db2 = scope2.ServiceProvider.GetRequiredService<AppDbContext>();
+        var outro = await db2.EventosAcesso.FirstAsync(e => e.SamAccountName == "gestor.ad");
+        Assert.Equal(pseudo, outro.Recorte);
+    }
+
+    // Titular com vínculo AD e só folha (sem extras): o export por SAM tem que trazer a folha.
+    [Fact]
+    public async Task Exportar_por_sam_inclui_folha_sem_extra()
+    {
+        using var host = await CriarAsync();
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+            await store.SubstituirFolhaAsync(new FolhaDados
+            {
+                Nome = "09/2026",
+                Ano = 2026,
+                Mes = 9,
+                Lancamentos =
+                {
+                    new FolhaLancamentoDados
+                    {
+                        Chapa = "000202", Nome = "CARLOS", Funcao = "AUXILIAR",
+                        Secao = "SETOR UM", Evento = "HE60", Horas = 3m, Valor = 700m,
+                    },
+                },
+            }, "admin");
+            await store.VincularAsync("S-1-5-21-x-3002", "carlos.ad", "Carlos", Texto.Norm("CARLOS"), "admin");
+        }
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync("/api/admin/dados/exportar?sam=carlos.ad");
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        Assert.Empty(doc.RootElement.GetProperty("lancamentos").EnumerateArray().ToList());
+        var folha = doc.RootElement.GetProperty("folha").EnumerateArray().ToList();
+        Assert.Single(folha);
+        Assert.Equal("000202", folha[0].GetProperty("chapa").GetString());
+    }
+
+    // Pedido de eliminação com a flag desligada: não executa, mas fica registrado (quem pediu,
+    // quando, qual titular) para que o pedido não se perca enquanto o DPO não valida.
+    [Fact]
+    public async Task Pedido_de_eliminacao_com_flag_desligada_fica_registrado()
+    {
+        using var host = await CriarAsync(anonimizacaoHabilitada: false);
+        await SemearAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.PostJsonAsync("/api/admin/dados/anonimizar",
+            new { chapa = ChapaTitular, motivo = "pedido" });
+        Assert.Equal(503, (int)r.StatusCode);
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pedido = Assert.Single(await db.AuditoriaAdmin
+            .Where(a => a.Acao == "lgpd-eliminacao-pedido").ToListAsync());
+        Assert.Equal("admin", pedido.SamAccountName);
+        Assert.Equal("sam=-;chapa=" + ChapaTitular + ";flag=off", pedido.Detalhe);
+        Assert.DoesNotContain(NomeTitular, pedido.Detalhe);
+    }
+
+    // secure_delete zera o conteúdo apagado nas páginas livres do SQLite; sem ele, o nome
+    // anonimizado continua legível no arquivo .db depois do UPDATE.
+    [Fact]
+    public async Task Conexao_tem_secure_delete_ligado()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "he-pragma-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var opts = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite("Data Source=" + Path.Combine(dir, "pragma.db"))
+                .AddInterceptors(new PragmaConnectionInterceptor())
+                .Options;
+            await using var db = new AppDbContext(opts);
+            await db.Database.OpenConnectionAsync();
+            using var cmd = db.Database.GetDbConnection().CreateCommand();
+            cmd.CommandText = "PRAGMA secure_delete";
+            Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
     // ----- helpers ---------------------------------------------------------
 
     private static async Task SemearAsync(WebApplicationFactory<Program> factory,
