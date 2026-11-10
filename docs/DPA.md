@@ -112,6 +112,7 @@ Implementadas e verificáveis no código:
 **Limitações declaradas** (não omitir em negociação): o banco **não** é criptografado em
 repouso — a proteção é do volume e do sistema de arquivos; e a anonimização preserva a
 matrícula, sendo portanto pseudonimização. Os backups (`VACUUM INTO`, retenção de 30 dias)
-ficam no mesmo volume do banco e **não há cópia fora do servidor em operação**; backup
-gerado antes de uma anonimização mantém o dado original até ser podado. Ver
-`docs/PRIVACY.md` §4, §5 e §7.
+ficam no mesmo volume do banco e **não há cópia fora do servidor**: verificado no painel de
+hospedagem (EasyPanel) em 10/11/2026 (nenhum backup de volume agendado, nenhum Litestream) e
+confirmado pelo operador. Backup gerado antes de uma anonimização mantém o dado original até
+ser podado. Ver `docs/PRIVACY.md` §4, §5 e §7.

@@ -19,7 +19,7 @@
 
 - **Controlador:** `<<PENDENTE: razão social e CNPJ da entidade que decide o tratamento>>`
 - **Operador:** `<<PENDENTE: definir se o fornecedor do painel atua como operador>>`
-- **Encarregado (DPO):** `<<PENDENTE: nome e e-mail de contato>>`
+- **Encarregado (DPO):** `[PREENCHER: nome/contato]`
 
 ## 2. Dados pessoais tratados
 
@@ -74,10 +74,12 @@ mudar, não só o documento.
   execução falha com erro no log.
   - A chave correta é `Backup:RetencaoDias`. A antiga, `Backup:RetercaoDias` (typo herdado),
     segue aceita como alias, então ambientes existentes não precisam mudar.
-  - **Não há réplica externa hoje:** nenhum armazenamento fora do servidor (S3/Litestream) está
-    em operação, e a instituição não dispõe de armazenamento externo. Perda do volume leva
-    banco e backups juntos. `<<PENDENTE: decidir se haverá cópia externa e, se houver, seu
-    prazo de guarda, com o DPO.>>`
+  - **Não há cópia fora do servidor hoje.** Verificado no painel de hospedagem (EasyPanel) em
+    10/11/2026: nenhum backup de volume agendado no projeto `horas_extras`, e nenhum serviço
+    Litestream. Confirmado pelo operador: a instituição não tem armazenamento fora do
+    servidor. O caminho S3 descrito no guia de deploy é opção documentada, não em uso. Perda
+    do volume leva banco e backups juntos. `<<PENDENTE: decidir se haverá cópia externa e, se
+    houver, seu prazo de guarda, com o DPO.>>`
   - Backup gerado **antes** de uma anonimização mantém o dado original até ser podado (até
     30 dias). A anonimização não alcança cópias já feitas.
 
@@ -88,7 +90,7 @@ o titular exerce o direito via RH, que opera o painel:
 
 | Direito | Como | Observação |
 |---|---|---|
-| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança e acessos temporários |
+| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança, acessos temporários e as entradas de `AuditoriaAdmin` em que a conta do titular é o autor da ação (não as ações feitas *sobre* ele) |
 | Eliminação / anonimização | `POST /api/admin/dados/anonimizar` | exige `motivo`; preserva agregados e a trilha de auditoria |
 | Confirmação de tratamento | mesmo endpoint de acesso | 404 quando não há dado do titular |
 
@@ -108,10 +110,13 @@ colaborador, Fase 5 da remediação).
   temporários concedidos a ela (`AcessosManuais`). Se uma BASE_GESTOR reimportada depois
   ainda listar a pessoa como titular, ela volta: é dado novo enviado pelo RH, e o pedido de
   eliminação precisa ser repassado ao RH para não reaparecer.
-- **Pseudonimiza** a trilha de acesso (`EventoAcesso`) por inteiro — SAM e nome de
-  exibição. O SAM do AD costuma ser `nome.sobrenome`, então mantê-lo deixaria a pessoa
-  identificada justamente nos registros de uso do painel. O campo `Recorte` que contenha o
-  nome do titular também é pseudonimizado, inclusive em eventos de outros usuários.
+- **Pseudonimiza** os eventos de acesso do próprio titular (`EventoAcesso`, por SAM): SAM e
+  nome de exibição. O SAM do AD costuma ser `nome.sobrenome`, então mantê-lo deixaria a
+  pessoa identificada justamente nos registros de uso do painel.
+- **Pseudonimiza o `Recorte`** de qualquer evento (inclusive de outros usuários) cujo
+  conteúdo seja exatamente o nome do titular, por comparação normalizada do valor inteiro.
+  **Resíduo:** um recorte em que o nome aparece junto de outro texto não é tratado e
+  permanece como está.
 - **Preserva** matrícula, minutos, horas, valores e datas — sem isso o histórico de horas
   extras da seção mudaria retroativamente e os relatórios já emitidos deixariam de fechar.
 - **Preserva** a trilha de operação administrativa (`AuditoriaAdmin`), que tem base legal
@@ -159,7 +164,8 @@ em infraestrutura própria e o banco é local (SQLite em volume persistente).
 - Backup com verificação de integridade (`PRAGMA integrity_check`) e quarentena da cópia
   reprovada (ver §4, inclusive sobre a ausência de cópia externa).
 - SQLite com `secure_delete=ON`: o conteúdo apagado é zerado nas páginas livres do arquivo do
-  banco. Não alcança backups já gerados.
+  banco. Não alcança backups já gerados. Com WAL ativo, o conteúdo apagado pode permanecer no
+  arquivo `-wal` até o próximo checkpoint.
 
 ### Limitação conhecida
 
@@ -175,9 +181,13 @@ corpo de requisição.>>`
 Incidente é qualquer acesso não autorizado, vazamento, perda ou alteração de dado pessoal
 do painel, inclusive em backup ou em log. O procedimento:
 
-1. **Contenção:** suspender o acesso envolvido (conta AD, sessão, credencial de serviço),
-   preservar as trilhas (`EventoAcesso`, `AuditoriaAdmin`, logs da aplicação e backups) e não
-   apagar nada antes da análise.
+1. **Contenção:** suspender o acesso envolvido (conta AD, sessão, credencial de serviço).
+   **Não existe bloqueio automático de retenção:** a purga diária (`RetencaoAgendada`) e a
+   poda de backups (`BackupAgendado`) continuam rodando durante o incidente. Para preservar
+   evidência é preciso agir manualmente: ajustar `Lgpd:RetencaoDias` e `Backup:RetencaoDias`
+   para um valor que não apague o período investigado (o teto de `Lgpd:RetencaoDias` é
+   3650; acima disso o sistema volta a 365), e copiar os backups para fora do volume antes
+   que a poda os remova. Registrar a decisão tomada.
 2. **Levantamento:** identificar dados, titulares, período e causa, cruzando as trilhas
    acima. O levantamento define o que é comunicado.
 3. **Comunicação:** o Controlador comunica o incidente à ANPD e aos titulares em até
