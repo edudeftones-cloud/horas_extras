@@ -118,6 +118,47 @@ public class AcessosApiTests
         Assert.Equal(403, (int)(await c.GetAsync("/api/dados")).StatusCode);
     }
 
+    [Fact]
+    public async Task Titular_desligado_e_excluido_a_mao_nao_conta_e_segue_excluido_na_reimportacao()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory);
+        var desligado = new object[][] { new object[] { "000003", "DEMITIDO TESTE", "16.0.3.03.00.01.03", Sehig, "AUXILIAR", "Desligado" } };
+
+        using var adm = await LogarAsync(host);
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(desligado), confirmar: true)).StatusCode);
+        Assert.Equal(204, (int)(await adm.DeleteAsync("/api/admin/titulares/" + await IdTitularAsync(adm, "DEMITIDO TESTE"))).StatusCode);
+        Assert.Equal(204, (int)(await adm.DeleteAsync("/api/admin/titulares/" + await IdTitularAsync(adm, Encarregado))).StatusCode);
+
+        var previa = await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(desligado), confirmar: false);
+        Assert.Equal(1, Json(await previa.Content.ReadAsStringAsync()).RootElement
+            .GetProperty("excluidosManualmenteMantidos").GetInt32());
+
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(desligado), confirmar: true)).StatusCode);
+        Assert.True(await ExcluidoAsync(adm, "DEMITIDO TESTE"));
+        Assert.True(await ExcluidoAsync(adm, Encarregado));
+    }
+
+    [Fact]
+    public async Task Exclusao_manual_de_titular_sem_chapa_persiste_apos_reimportar()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory);
+        var semChapa = new object[][] { new object[] { "", "SEM CHAPA TESTE", "16.0.3.03.00.01.03", Sehig, "AUXILIAR", "Ativo" } };
+
+        using var adm = await LogarAsync(host);
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(semChapa), confirmar: true)).StatusCode);
+        Assert.False(await ExcluidoAsync(adm, "SEM CHAPA TESTE"));
+        Assert.Equal(204, (int)(await adm.DeleteAsync("/api/admin/titulares/" + await IdTitularAsync(adm, "SEM CHAPA TESTE"))).StatusCode);
+
+        var previa = await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(semChapa), confirmar: false);
+        Assert.Equal(1, Json(await previa.Content.ReadAsStringAsync()).RootElement
+            .GetProperty("excluidosManualmenteMantidos").GetInt32());
+
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(semChapa), confirmar: true)).StatusCode);
+        Assert.True(await ExcluidoAsync(adm, "SEM CHAPA TESTE"));
+    }
+
     // ── Acesso manual (substituto)─────────────────────────────────────────────
 
     [Fact]
@@ -489,7 +530,7 @@ public class AcessosApiTests
 
     // ── infraestrutura ─────────────────────────────────────────────────────────
 
-    private static byte[] BaseXlsx()
+    private static byte[] BaseXlsx(object[][]? extras = null)
     {
         var wb = new XLWorkbook();
         var b = wb.AddWorksheet("BASE SEÇÃO");
@@ -500,10 +541,11 @@ public class AcessosApiTests
         string[] h = { "Chapa", "Nome", "Seção", "Descrição Seção", "Função de Confiança", "Situação" };
         for (var i = 0; i < h.Length; i++) t.Cell(1, i + 1).Value = h[i];
         object[][] linhas =
-        {
+        [
             new object[] { "000001", Encarregado, "16.0.3.03.00.01.03", Sehig, "ENCARREGADO (A) DE HIGIENIZACAO", "Ativo" },
             new object[] { "000002", "ANGELICA CHRYSTINA CRUZ MATIAS", "16.0.3.03.00.01.00", Sugov, "SUPERVISOR (A) DE GOVERNANCA", "Férias" },
-        };
+            .. extras ?? Array.Empty<object[]>(),
+        ];
         for (var r = 0; r < linhas.Length; r++)
             for (var c = 0; c < linhas[r].Length; c++)
                 t.Cell(r + 2, c + 1).Value = (string)linhas[r][c];
@@ -577,6 +619,16 @@ public class AcessosApiTests
         Assert.Equal(200, (int)r.StatusCode);
         return c;
     }
+
+    private static async Task<int> IdTitularAsync(Cliente adm, string nome)
+        => Json(await (await adm.GetAsync("/api/admin/base-gestores")).Content.ReadAsStringAsync()).RootElement
+            .GetProperty("titulares").EnumerateArray()
+            .First(t => t.GetProperty("nome").GetString() == nome).GetProperty("id").GetInt32();
+
+    private static async Task<bool> ExcluidoAsync(Cliente adm, string nome)
+        => Json(await (await adm.GetAsync("/api/admin/base-gestores")).Content.ReadAsStringAsync()).RootElement
+            .GetProperty("titulares").EnumerateArray()
+            .First(t => t.GetProperty("nome").GetString() == nome).GetProperty("excluido").GetBoolean();
 
     private static List<string> Secoes(string corpo)
         => Json(corpo).RootElement.GetProperty("scope").GetProperty("secoes").EnumerateArray().Select(x => x.GetString()!).ToList();

@@ -108,11 +108,12 @@ public static class AcessosEndpoints
         });
     }
 
-    /// Titulares da nova BASE que continuam excluídos à mão pelo admin (ver SubstituirBaseAsync).
+    /// Titulares da nova BASE que passam a ficar excluídos só por causa da exclusão manual
+    /// (desligados pela planilha não entram: já estariam excluídos mesmo sem a exclusão manual).
     private static async Task<int> ContarExcluidosManuaisAsync(AcessoStore st, BaseGestorDados dados)
     {
         var manuais = await st.ExcluidosManualAsync();
-        return dados.Titulares.Count(t => manuais.Any(m => m.Corresponde(t)));
+        return dados.Titulares.Count(t => !t.Excluido && manuais.Any(m => m.Corresponde(t)));
     }
 
     private static async Task<IResult> ListarBaseAsync(HttpContext ctx, AcessoStore st)
