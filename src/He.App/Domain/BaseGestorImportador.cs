@@ -34,8 +34,24 @@ public static class BaseGestorImportador
 
             LerSecoes(wsSec, res);
             if (!res.Abortar) LerTitulares(wsTit, res);
+            if (!res.Abortar) AvisarHomonimos(res);
         }
         return res;
+    }
+
+    private static void AvisarHomonimos(BaseGestorImportResult res)
+    {
+        foreach (var (nome, titulares) in Homonimos.Agrupar(res.Dados.Titulares).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var finais = string.Join(", ", titulares.Select(t => UltimosDigitos(t.Chapa)));
+            res.Avisos.Add($"{nome}: {titulares.Count} matrículas (finais {finais}) com o mesmo nome — confirme se é a mesma pessoa (ex.: acúmulo interino).");
+        }
+    }
+
+    private static string UltimosDigitos(string chapa)
+    {
+        var c = (chapa ?? "").Trim();
+        return c.Length <= 2 ? c : c[^2..];
     }
 
     private static void LerSecoes(IXLWorksheet ws, BaseGestorImportResult res)

@@ -166,8 +166,8 @@
       const opts = '<option value="">— escolher —</option>' + livres.map(c =>
         '<option value="' + esc(c.sid) + '"' + (s.sugerido && s.sugerido.sid === c.sid && !c.jaVinculado ? ' selected' : '') + '>'
         + esc(c.displayName + ' (' + c.sam + ')') + '</option>').join('');
-      const [cls, txt] = ROTULO_SUG[s.status] || ['off', s.status];
-      const pre = s.status === 'exato' && s.sugerido && !s.sugerido.jaVinculado;
+      const [cls, txt] = s.homonimo ? ['warn-st', 'Mesmo nome, 2+ matrículas — confirme'] : (ROTULO_SUG[s.status] || ['off', s.status]);
+      const pre = s.status === 'exato' && s.sugerido && !s.sugerido.jaVinculado && !s.homonimo;
       return '<tr>' +
         '<td><input type="checkbox" data-i="' + i + '"' + (pre ? ' checked' : '') + (livres.length ? '' : ' disabled') + ' aria-label="Vincular ' + esc(s.nome) + '"></td>' +
         '<td><span class="pessoa">' + esc(s.nome) + '</span><span class="st ' + cls + '">' + esc(txt) + '</span></td>' +

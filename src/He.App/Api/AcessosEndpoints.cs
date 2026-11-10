@@ -217,7 +217,7 @@ public static class AcessosEndpoints
     // ── Vínculo em lote ────────────────────────────────────────────────────────
 
     private static async Task<IResult> SugerirAsync(SugestoesDto? d, HttpContext ctx, IAntiforgery af, IAdSearch ad,
-        IMemoryCache cache, HeStore store, ICurrentUser cu, ILoggerFactory lf, IConfiguration cfg)
+        IMemoryCache cache, HeStore store, AcessoStore st, ICurrentUser cu, ILoggerFactory lf, IConfiguration cfg)
     {
         if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
         var max = cfg.GetValue("Auth:AdSearch:MaxPerMinute", 30);
@@ -254,13 +254,16 @@ public static class AcessosEndpoints
         }
 
         var vinculados = (await store.ListarVinculosAsync()).Select(v => v.ObjectSid).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var homonimos = Homonimos.Agrupar((await st.FontesAsync()).Titulares).Keys.ToHashSet(StringComparer.Ordinal);
         var sugestoes = nomes.Select(n =>
         {
             var s = SugestaoVinculo.Classificar(n, usuarios);
+            var norm = Texto.Norm(n);
             return new
             {
                 nome = n,
-                normNome = Texto.Norm(n),
+                normNome = norm,
+                homonimo = homonimos.Contains(norm),
                 status = s.Status,
                 sugerido = s.Sugerido is null ? null : Cand(s.Sugerido, vinculados),
                 candidatos = s.Candidatos.Select(c => Cand(c, vinculados))

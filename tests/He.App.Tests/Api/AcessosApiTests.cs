@@ -294,6 +294,45 @@ public class AcessosApiTests
     }
 
     [Fact]
+    public async Task Sugestao_de_vinculo_marca_homonimo()
+    {
+        using var host = await CriarAsync(configAd: ad =>
+            ad.Usuarios.Add(new AdCandidato("S-1-5-21-alef", "alef.carvalho", "Alef Carvalho")));
+        var wb = new XLWorkbook();
+        var b = wb.AddWorksheet("BASE SEÇÃO");
+        b.Cell(1, 1).Value = "Seção"; b.Cell(1, 2).Value = "Descrição Seção"; b.Cell(1, 3).Value = "NÍVEL";
+        b.Cell(2, 1).Value = "16.0.3.03.00.01.03"; b.Cell(2, 2).Value = Sehig; b.Cell(2, 3).Value = "SERVIÇO";
+        var t = wb.AddWorksheet("TITULARES_CONFIANÇA");
+        string[] h = { "Chapa", "Nome", "Seção", "Descrição Seção", "Função de Confiança", "Situação" };
+        for (var i = 0; i < h.Length; i++) t.Cell(1, i + 1).Value = h[i];
+        object[][] linhas =
+        {
+            new object[] { "000001", Encarregado, "16.0.3.03.00.01.03", Sehig, "ENCARREGADO (A) DE HIGIENIZACAO", "Ativo" },
+            new object[] { "000003", Encarregado, "16.0.3.03.00.01.03", Sehig, "ENCARREGADO (A) DE HIGIENIZACAO", "Ativo" },
+            new object[] { "000002", "ANGELICA CHRYSTINA CRUZ MATIAS", "16.0.3.03.00.01.03", Sehig, "SUPERVISOR (A)", "Ativo" },
+        };
+        for (var r = 0; r < linhas.Length; r++)
+            for (var c = 0; c < linhas[r].Length; c++)
+                t.Cell(r + 2, c + 1).Value = (string)linhas[r][c];
+        var ms = new MemoryStream(); wb.SaveAs(ms);
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            var res = BaseGestorImportador.Importar(new MemoryStream(ms.ToArray()));
+            Assert.False(res.Abortar);
+            await scope.ServiceProvider.GetRequiredService<AcessoStore>().SubstituirBaseAsync(res.Dados, "admin", "base.xlsx");
+        }
+        using var adm = await LogarAsync(host);
+
+        var s = await adm.PostJsonAsync("/api/admin/vinculos/sugestoes",
+            new { nomes = new[] { Encarregado, "ANGELICA CHRYSTINA CRUZ MATIAS" } });
+        Assert.Equal(200, (int)s.StatusCode);
+        var itens = Json(await s.Content.ReadAsStringAsync()).RootElement.GetProperty("sugestoes").EnumerateArray().ToList();
+        Assert.True(itens[0].GetProperty("homonimo").GetBoolean());
+        Assert.Equal("exato", itens[0].GetProperty("status").GetString());
+        Assert.False(itens[1].GetProperty("homonimo").GetBoolean());
+    }
+
+    [Fact]
     public async Task Sugestao_com_ad_fora_e_503()
     {
         using var host = await CriarAsync(configAd: ad => ad.Falhar = true);
