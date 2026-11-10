@@ -145,7 +145,7 @@ public static class BaseGestorImportador
         if (desligado) return "Desligado";
         var norm = Texto.Norm(bruto);
         if (norm.Length == 0) return "";
-        return norm == "ATIVO" ? "Ativo" : "Afastado";
+        return norm.StartsWith("ATIVO", StringComparison.Ordinal) ? "Ativo" : "Afastado";
     }
 
     private static IXLWorksheet? Aba(XLWorkbook wb, string normEsperado)

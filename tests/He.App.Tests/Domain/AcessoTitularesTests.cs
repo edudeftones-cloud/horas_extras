@@ -285,6 +285,14 @@ public class BaseGestorImportadorTests
     }
 
     [Fact]
+    public void Ativo_com_complemento_vira_Ativo()
+    {
+        var r = BaseGestorImportador.Importar(Planilha(situacao: "Ativo (interino)"));
+        Assert.Equal("Ativo", r.Dados.Titulares[0].Situacao);
+        Assert.False(r.Dados.Titulares[0].Excluido);
+    }
+
+    [Fact]
     public void Vazio_fica_vazio()
     {
         var r = BaseGestorImportador.Importar(Planilha(situacao: ""));
