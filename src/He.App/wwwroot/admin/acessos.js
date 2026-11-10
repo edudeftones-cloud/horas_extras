@@ -164,7 +164,7 @@
     $('sugTb').innerHTML = SUG.map((s, i) => {
       const livres = s.candidatos.filter(c => !c.jaVinculado);
       const opts = '<option value="">— escolher —</option>' + livres.map(c =>
-        '<option value="' + esc(c.sid) + '"' + (s.sugerido && s.sugerido.sid === c.sid && !c.jaVinculado ? ' selected' : '') + '>'
+        '<option value="' + esc(c.sid) + '"' + (!s.homonimo && s.sugerido && s.sugerido.sid === c.sid && !c.jaVinculado ? ' selected' : '') + '>'
         + esc(c.displayName + ' (' + c.sam + ')') + '</option>').join('');
       const [cls, txt] = s.homonimo ? ['warn-st', 'Mesmo nome, 2+ matrículas — confirme'] : (ROTULO_SUG[s.status] || ['off', s.status]);
       const pre = s.status === 'exato' && s.sugerido && !s.sugerido.jaVinculado && !s.homonimo;
