@@ -56,9 +56,11 @@
       '</div>' +
       '<div class="bgrid">' +
         '<div class="blist"><h4>Órfãos <span class="tag">' + orfLabel + '</span></h4>' + itens(r.orfaos) + '</div>' +
-        '<div class="blist"><h4>Resultado</h4><div class="off">Competência importada com ' +
-          (r.secoes || 0).toLocaleString('pt-BR') + ' seções e ' + (r.lancamentos || 0).toLocaleString('pt-BR') +
-          ' lançamentos.</div></div>' +
+        '<div class="blist"><h4>Resultado</h4>' + (r.sucesso === false
+          ? '<div class="bad">Competência NÃO importada. ' + esc(r.erro || 'Verifique os erros.') + '</div>'
+          : '<div class="off">Competência importada com ' +
+            (r.secoes || 0).toLocaleString('pt-BR') + ' seções e ' + (r.lancamentos || 0).toLocaleString('pt-BR') +
+            ' lançamentos.</div>') + '</div>' +
       '</div></div>';
   }
 
@@ -121,7 +123,15 @@
     try {
       const r = await api('/api/admin/import', { method: 'POST', body: fd });
       renderRes(r);
-      toast('Importação concluída.', 'ok');
+      // 200 não significa sucesso: cada aba traz o próprio `sucesso`. Sem isto, uma
+      // importação de extras bloqueada aparecia como "Importação concluída".
+      const falhas = [r.extras, r.folha, r.divergencias].filter(x => x && x.sucesso === false);
+      if (falhas.length) {
+        aviso(erro, falhas.map(x => x.erro).filter(Boolean).join(' ') || 'Parte da importação falhou. Veja o resultado abaixo.', 'err');
+        toast('Importação com falha. Veja o resultado.', 'err');
+      } else {
+        toast('Importação concluída.', 'ok');
+      }
       await carregarCompetencias();
       await carregarFolha();
       await carregarDiv();

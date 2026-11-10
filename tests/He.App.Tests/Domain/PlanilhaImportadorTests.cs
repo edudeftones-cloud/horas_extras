@@ -26,6 +26,77 @@ public class PlanilhaImportadorTests
         Assert.Equal(32, r.Dados.Lancamentos[0].Minutos);       // 00:32
     }
 
+    private const string Sealm = "SEALM - SERVICO DE ALMOXARIFADO E MEDICAMENTOS";
+    private static readonly (string, string, string, string) MapaSealm =
+        (Sealm, "ANDERSON DA SILVA FERNANDES", "JULIANE MACHADO KILIAN SANTOS", "LOURDES SOANE GUIMARAES ALVES");
+
+    private static (string, string, string, string, string, string, string, string, string) Linha(
+        string chapa, string data, string horas) =>
+        (chapa, "ADAMOE SILVA DE JESUS", "MAQUEIRO", Sealm, "ANDERSON DA SILVA FERNANDES",
+         "JULIANE MACHADO KILIAN SANTOS", "LOURDES SOANE GUIMARAES ALVES", data, horas);
+
+    // Linha copiada duas vezes pelo RH: antes as horas entravam em dobro no painel.
+    [Fact]
+    public void Linha_identica_repetida_entra_uma_vez_com_aviso()
+    {
+        using var xlsx = new XlsxBuilder().ComMapa(MapaSealm)
+            .ComExtras(Linha("021975", "26/08/2026", "01:30"), Linha("021975", "26/08/2026", "01:30"))
+            .Gerar();
+
+        var r = PlanilhaImportador.Importar(xlsx, "Setembro/2026", new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19));
+
+        Assert.False(r.Abortar);
+        Assert.Single(r.Dados.Lancamentos);
+        Assert.Equal(90, r.Dados.Lancamentos.Sum(l => l.Minutos));
+        Assert.Contains(r.Avisos, a => a.Contains("021975") && a.Contains("repetida"));
+        Assert.DoesNotContain(r.Erros, e => e.Contains("mais de um lançamento"));
+    }
+
+    // Mesma chapa no mesmo dia com valores diferentes: não há como saber qual vale.
+    // Bloqueia em vez de somar (dobrar) ou escolher uma das linhas por conta própria.
+    [Fact]
+    public void Mesma_chapa_no_mesmo_dia_com_valores_diferentes_bloqueia_a_importacao()
+    {
+        using var xlsx = new XlsxBuilder().ComMapa(MapaSealm)
+            .ComExtras(Linha("021975", "26/08/2026", "01:30"), Linha("021975", "26/08/2026", "02:00"))
+            .Gerar();
+
+        var r = PlanilhaImportador.Importar(xlsx, "Setembro/2026", new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19));
+
+        Assert.True(r.Abortar);
+        Assert.NotNull(r.MotivoBloqueio);
+        Assert.Contains("021975", r.MotivoBloqueio);
+        Assert.Contains(r.Erros, e => e.Contains("021975") && e.Contains("26/08/2026"));
+    }
+
+    // Chapa como texto ("021975") e como número (21975) é a mesma pessoa: não pode escapar da dedupe.
+    [Fact]
+    public void Chapa_com_e_sem_zero_a_esquerda_e_tratada_como_a_mesma()
+    {
+        using var xlsx = new XlsxBuilder().ComMapa(MapaSealm)
+            .ComExtras(Linha("021975", "26/08/2026", "01:30"), Linha("21975", "26/08/2026", "02:00"))
+            .Gerar();
+
+        var r = PlanilhaImportador.Importar(xlsx, "Setembro/2026", new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19));
+
+        Assert.True(r.Abortar);
+        Assert.NotNull(r.MotivoBloqueio);
+    }
+
+    [Fact]
+    public void Mesma_chapa_em_dias_diferentes_continua_valida()
+    {
+        using var xlsx = new XlsxBuilder().ComMapa(MapaSealm)
+            .ComExtras(Linha("021975", "26/08/2026", "01:30"), Linha("021975", "27/08/2026", "01:30"))
+            .Gerar();
+
+        var r = PlanilhaImportador.Importar(xlsx, "Setembro/2026", new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19));
+
+        Assert.False(r.Abortar);
+        Assert.Equal(2, r.Dados.Lancamentos.Count);
+        Assert.Empty(r.Erros);
+    }
+
     [Fact]
     public void Importar_aba_ausente_aborta()
     {

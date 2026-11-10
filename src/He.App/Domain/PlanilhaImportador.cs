@@ -270,20 +270,61 @@ public static class PlanilhaImportador
         return true;
     }
 
+    /// Linha idêntica repetida (mesma chapa, nome, função, seção, dia e minutos) é erro de cópia:
+    /// mantém só a primeira e avisa. Sem isso as horas entravam em dobro no painel.
+    private static void RemoverLinhasRepetidas(ImportResult res)
+    {
+        var vistos = new HashSet<(string, string, string, string, DateOnly, int)>();
+        var unicos = new List<LancamentoDados>();
+        foreach (var l in res.Dados.Lancamentos)
+        {
+            var chave = (ChaveChapa(l.Chapa), Texto.Norm(l.Nome), Texto.Norm(l.Funcao), Texto.Norm(l.Secao), l.Data, l.Minutos);
+            if (vistos.Add(chave)) { unicos.Add(l); continue; }
+            res.Avisos.Add($"Linha repetida ignorada: chapa '{l.Chapa}' em {l.Data:dd/MM/yyyy} ({l.Minutos} min) já constava na planilha.");
+        }
+        res.Dados.Lancamentos = unicos;
+    }
+
+    /// Chapa digitada como texto ("021975") e como número (21975 → "21975") é a mesma pessoa.
+    /// Só para comparar; o valor gravado continua o lido da planilha.
+    private static string ChaveChapa(string chapa)
+    {
+        var t = chapa.Trim();
+        var semZeros = t.TrimStart('0');
+        return semZeros.Length == 0 && t.Length > 0 ? "0" : semZeros;
+    }
+
     private static void ChecarInvariantes(ImportResult res)
     {
-        foreach (var g in res.Dados.Lancamentos.GroupBy(l => l.Chapa))
+        RemoverLinhasRepetidas(res);
+
+        var conflitos = new List<string>();
+        foreach (var g in res.Dados.Lancamentos.Where(l => l.Chapa.Trim() != "").GroupBy(l => ChaveChapa(l.Chapa)))
         {
+            var chapaOriginal = g.First().Chapa;
             var secoes = g.Select(l => Texto.Norm(l.Secao)).Where(n => n != "").Distinct().ToList();
             if (secoes.Count > 1)
-                res.Erros.Add($"Invariante: chapa '{g.Key}' em seções distintas ({string.Join(" | ", secoes)}).");
+                res.Erros.Add($"Invariante: chapa '{chapaOriginal}' em seções distintas ({string.Join(" | ", secoes)}).");
 
             var nomes = g.Select(l => Texto.Norm(l.Nome)).Where(n => n != "").Distinct().ToList();
             if (nomes.Count > 1)
-                res.Erros.Add($"Invariante: chapa '{g.Key}' com nomes divergentes ({string.Join(" | ", nomes)}).");
+                res.Erros.Add($"Invariante: chapa '{chapaOriginal}' com nomes divergentes ({string.Join(" | ", nomes)}).");
 
             foreach (var dup in g.GroupBy(l => l.Data).Where(x => x.Count() > 1))
-                res.Erros.Add($"Invariante: chapa '{g.Key}' com mais de um lançamento em {dup.Key:dd/MM/yyyy} ({dup.Count()}x).");
+            {
+                res.Erros.Add($"Invariante: chapa '{chapaOriginal}' com mais de um lançamento diferente em {dup.Key:dd/MM/yyyy} ({dup.Count()}x).");
+                conflitos.Add($"{chapaOriginal} em {dup.Key:dd/MM/yyyy}");
+            }
+        }
+
+        // Mesma chapa, mesmo dia, valores diferentes: não há como saber qual linha vale.
+        // Bloqueia em vez de somar (horas em dobro) ou escolher uma por conta própria.
+        if (conflitos.Count > 0)
+        {
+            res.Abortar = true;
+            res.MotivoBloqueio = "Importação bloqueada: a mesma chapa tem lançamentos diferentes no mesmo dia (" +
+                string.Join("; ", conflitos.Take(5)) + (conflitos.Count > 5 ? $"; e mais {conflitos.Count - 5}" : "") +
+                "). Corrija a planilha e importe de novo.";
         }
     }
 

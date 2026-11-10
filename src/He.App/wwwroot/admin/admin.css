@@ -69,6 +69,7 @@ nav.adm-nav a.right:hover{color:#fff}
 .blist li:last-child{border-bottom:none}
 .blist li::before{content:"•";position:absolute;left:0;color:var(--ink-3)}
 .blist li.bad::before{color:var(--danger)}
+.blist div.bad{color:var(--danger);font-weight:600}
 .blist li.warn::before{color:var(--amber)}
 .blist .off{font-size:.76rem;color:var(--ink-3);margin-top:var(--sp-2)}
 

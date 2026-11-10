@@ -373,6 +373,7 @@ public static class AdminEndpoints
                 extrasRes = new
                 {
                     sucesso = rE.Sucesso,
+                    erro = rE.Erro,
                     competenciaId = rE.CompetenciaId,
                     secoes = rE.Secoes,
                     lancamentos = rE.Lancamentos,

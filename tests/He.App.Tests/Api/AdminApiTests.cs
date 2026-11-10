@@ -424,6 +424,35 @@ public class AdminApiTests
         }
     }
 
+    // A mesma chapa com valores diferentes no mesmo dia bloqueia o import. O motivo precisa
+    // chegar ao operador em `extras.erro`. Antes, a tela dizia "Importação concluída".
+    [Fact]
+    public async Task Import_com_chapa_conflitante_no_mesmo_dia_nao_grava_e_devolve_motivo()
+    {
+        using var host = await CriarAsync();
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var xlsx = new XlsxBuilder()
+            .ComMapa(("SECAO ALFA", "SUP A", Ger, "DIR A"))
+            .ComExtras(
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"),
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "3:00"))
+            .Gerar().ToArray();
+
+        var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", xlsx);
+
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var extras = doc.RootElement.GetProperty("extras");
+        Assert.False(extras.GetProperty("sucesso").GetBoolean());
+        Assert.Contains("000001", extras.GetProperty("erro").GetString());
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.Competencias.AsNoTracking().ToListAsync());
+    }
+
     [Fact]
     public async Task Import_estrutura_invalida_400_com_erros()
     {

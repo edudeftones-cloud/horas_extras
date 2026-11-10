@@ -8,23 +8,36 @@ public sealed class RetencaoAgendada(
     IConfiguration cfg,
     ILogger<RetencaoAgendada> log) : BackgroundService
 {
+    private const int DiasPadrao = 365;
+    private const int HoraPadrao = 3;
+
+    /// ConfigSeguro e não GetValue&lt;int&gt;: estas leituras ficam no topo do BackgroundService,
+    /// fora de qualquer try. Valor não-numérico faria o serviço falhar e o StopHost do .NET 8+
+    /// derrubaria o painel (mesma falha corrigida no BackupAgendado em e978738). Valor inválido
+    /// vira o padrão com aviso — nunca desliga a purga em silêncio, que é obrigação de LGPD.
+    internal static (int Dias, int Hora, IReadOnlyList<string> Avisos) LerConfiguracao(IConfiguration cfg)
+    {
+        var avisos = new List<string>();
+
+        var dias = ConfigSeguro.Inteiro(cfg, DiasPadrao, minimo: 1, out var avisoDias, "Lgpd:RetencaoDias");
+        if (avisoDias is not null) avisos.Add(avisoDias);
+
+        var hora = ConfigSeguro.Inteiro(cfg, HoraPadrao, minimo: 0, out var avisoHora, "Lgpd:HoraPurgeUtc");
+        if (avisoHora is not null) avisos.Add(avisoHora);
+        if (hora > 23)
+        {
+            avisos.Add($"Lgpd:HoraPurgeUtc deve estar entre 0 e 23 (recebido {hora}) — usando {HoraPadrao}.");
+            hora = HoraPadrao;
+        }
+
+        return (dias, hora, avisos);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        var dias = cfg.GetValue("Lgpd:RetencaoDias", 365);
-        var hora = cfg.GetValue("Lgpd:HoraPurgeUtc", 3);
-
-        if (dias < 1)
-        {
-            log.LogError(
-                "Lgpd:RetencaoDias inválido ({Dias}) — purge de retenção desligado. Corrija a configuração.",
-                dias);
-            return;
-        }
-        if (hora is < 0 or > 23)
-        {
-            log.LogWarning("Lgpd:HoraPurgeUtc inválido ({Hora}) — usando 3.", hora);
-            hora = 3;
-        }
+        var (dias, hora, avisos) = LerConfiguracao(cfg);
+        foreach (var aviso in avisos)
+            log.LogWarning("Configuração de retenção LGPD corrigida: {Aviso}", aviso);
 
         while (!ct.IsCancellationRequested)
         {

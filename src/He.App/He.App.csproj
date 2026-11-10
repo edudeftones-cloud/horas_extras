@@ -18,4 +18,11 @@
     <InternalsVisibleTo Include="He.App.Tests" />
   </ItemGroup>
 
+  <!-- appsettings.Development.json liga o DevLdap (login sem senha, qualquer usuário vira
+       auditor). Fora da publicação, a imagem de produção não carrega esse arquivo: um
+       ASPNETCORE_ENVIRONMENT=Development por engano não basta para abrir o login. -->
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>

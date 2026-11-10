@@ -51,7 +51,7 @@ public sealed class ImportacaoService(HeStore store, ILogger<ImportacaoService> 
         if (importado.Abortar)
         {
             res.Sucesso = false;
-            res.Erro = "Estrutura da planilha inválida.";
+            res.Erro = importado.MotivoBloqueio ?? "Estrutura da planilha inválida.";
             return res;
         }
 

@@ -37,6 +37,7 @@ public sealed class ImportResult
     public List<string> Erros { get; set; } = new();      // erros em linhas/abas (não abortam)
     public List<string> Avisos { get; set; } = new();     // siglas casadas, fallback, quase-iguais
     public bool Abortar { get; set; }                     // erro estrutural (aba/cabeçalho ausente)
+    public string? MotivoBloqueio { get; set; }           // aborto por conteúdo (não estrutura): mensagem ao operador
 }
 
 public sealed class Competencia
