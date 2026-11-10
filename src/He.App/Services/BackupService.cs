@@ -9,6 +9,8 @@ namespace He.App.Services;
 /// Usado pelo endpoint admin sob demanda e pelo backup agendado.
 public sealed class BackupService(AppDbContext db, IConfiguration cfg)
 {
+    private const string SufixoCorrompido = ".corrompido";
+
     public string Dir => cfg["Backup:Dir"] ?? "/data/backups";
 
     public async Task<string> ExecutarAsync(string usuario, CancellationToken ct = default)
@@ -25,6 +27,7 @@ public sealed class BackupService(AppDbContext db, IConfiguration cfg)
 #pragma warning disable EF1002
         await db.Database.ExecuteSqlRawAsync($"VACUUM INTO '{destino.Replace("'", "''")}'", ct);
 #pragma warning restore EF1002
+        await GarantirIntegridadeAsync(destino);
 
         db.AuditoriaAdmin.Add(new AuditoriaAdmin
         {
@@ -35,6 +38,48 @@ public sealed class BackupService(AppDbContext db, IConfiguration cfg)
         });
         await db.SaveChangesAsync(ct);
         return destino;
+    }
+
+    /// Roda `PRAGMA integrity_check` numa cópia só-leitura. Qualquer falha ao abrir ou ler
+    /// (arquivo que não é SQLite, página corrompida) vira texto diferente de "ok", nunca exceção.
+    /// Conexão fechada e pool limpo antes de devolver: sem isso o rename posterior falha no Windows.
+    internal static async Task<string> VerificarIntegridadeAsync(string caminho)
+    {
+        var connStr = new SqliteConnectionStringBuilder
+        {
+            DataSource = caminho,
+            Mode = SqliteOpenMode.ReadOnly,
+        }.ToString();
+
+        using var conn = new SqliteConnection(connStr);
+        try
+        {
+            await conn.OpenAsync();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA integrity_check";
+            return Convert.ToString(await cmd.ExecuteScalarAsync()) ?? "";
+        }
+        catch (SqliteException ex)
+        {
+            return ex.Message;
+        }
+        finally
+        {
+            conn.Close();
+            SqliteConnection.ClearPool(conn);
+        }
+    }
+
+    /// Cópia reprovada vira `<arquivo>.corrompido`: fora do padrão `he_*.db`, então a poda
+    /// nunca a conta nem a apaga, e fica disponível para análise. Falha alto para o chamador.
+    private static async Task GarantirIntegridadeAsync(string destino)
+    {
+        var resultado = await VerificarIntegridadeAsync(destino);
+        if (resultado == "ok") return;
+
+        File.Move(destino, destino + SufixoCorrompido, overwrite: true);
+        throw new InvalidOperationException("Backup gerado falhou no integrity_check.",
+            new InvalidDataException(resultado));
     }
 
     /// Apaga snapshots mais antigos que `dias` e devolve quantos removeu.
