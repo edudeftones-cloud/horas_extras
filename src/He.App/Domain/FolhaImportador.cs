@@ -10,6 +10,7 @@ namespace He.App.Domain;
 public static class FolhaImportador
 {
     // Milhar opcional com "." (1.234 ou 1.234.567) ou só dígitos, vírgula decimal opcional.
+    private static readonly Regex FormatoDuracaoTexto = new(@"^([0-9]{1,3}):([0-5][0-9])$", RegexOptions.Compiled);
     private static readonly Regex FormatoDecimalPtBr = new(@"^([0-9]{1,3}(\.[0-9]{3})+|[0-9]+)(,[0-9]+)?$",
         RegexOptions.CultureInvariant);
 
@@ -248,7 +249,7 @@ public static class FolhaImportador
             return c.DataType switch
             {
                 XLDataType.Number => TentarDecimalDeNumero(c.GetDouble(), out valor),
-                XLDataType.Text => TentarDecimalDeTexto(c.GetString(), out valor),
+                XLDataType.Text => TentarDecimalDeTexto(c.GetString(), out valor, aceitaDuracao),
                 XLDataType.TimeSpan when aceitaDuracao => TentarDuracaoEmHoras(c.GetTimeSpan(), out valor),
                 _ => false,
             };
@@ -274,10 +275,12 @@ public static class FolhaImportador
         return true;
     }
 
-    private static bool TentarDecimalDeTexto(string bruto, out decimal valor)
+    private static bool TentarDecimalDeTexto(string bruto, out decimal valor, bool aceitaDuracao)
     {
         valor = 0m;
         if (bruto.Trim() == "") return true;
+        if (aceitaDuracao && FormatoDuracaoTexto.Match(bruto.Trim()) is { Success: true } duracao)
+            return TentarDuracaoDeTexto(duracao, out valor);
 
         var texto = SemEspacos(bruto);
         if (texto.StartsWith("R$", StringComparison.OrdinalIgnoreCase)) texto = texto[2..];
@@ -286,6 +289,15 @@ public static class FolhaImportador
 
         var normalizado = texto.Replace(".", "").Replace(',', '.');
         return decimal.TryParse(normalizado, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out valor);
+    }
+
+    /// Duração escrita como texto "hh:mm" (minutos 00-59) vira horas decimais.
+    private static bool TentarDuracaoDeTexto(Match duracao, out decimal valor)
+    {
+        var horas = decimal.Parse(duracao.Groups[1].Value, CultureInfo.InvariantCulture);
+        var minutos = decimal.Parse(duracao.Groups[2].Value, CultureInfo.InvariantCulture);
+        valor = horas + minutos / 60m;
+        return true;
     }
 
     private static string SemEspacos(string s) => new(s.Where(ch => !char.IsWhiteSpace(ch)).ToArray());

@@ -201,6 +201,41 @@ public class FolhaImportadorTests
     }
 
     [Fact]
+    public void Folha_duracao_em_texto_hh_mm_nas_horas_vira_horas_decimais()
+    {
+        using var ms = FolhaComCelula(17, "02:30");
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Erros);
+        Assert.Equal(2.5m, res.Dados.Lancamentos[0].Horas);
+    }
+
+    [Theory]
+    [InlineData("02:75")]
+    [InlineData("2:30:00")]
+    public void Folha_texto_hh_mm_invalido_nas_horas_vira_erro_de_linha(string texto)
+    {
+        using var ms = FolhaComCelula(17, texto);
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Dados.Lancamentos);
+        Assert.Contains(res.Erros, e => e.StartsWith("Linha 2:") && e.Contains("ilegível"));
+    }
+
+    [Fact]
+    public void Folha_texto_hh_mm_no_valor_vira_erro_de_linha()
+    {
+        using var ms = FolhaComCelula(19, "02:30");
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Dados.Lancamentos);
+        Assert.Contains(res.Erros, e => e.StartsWith("Linha 2:") && e.Contains("ilegível"));
+    }
+
+    [Fact]
     public void Folha_data_no_valor_vira_erro_de_linha()
     {
         using var ms = FolhaComCelula(19, new DateTime(2026, 3, 10));
