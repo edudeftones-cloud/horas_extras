@@ -2,12 +2,13 @@ using He.App.Data;
 using He.App.Domain;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace He.App.Services;
 
 /// Snapshot consistente do SQLite via VACUUM INTO (não roda em :memory:) + poda por retenção.
 /// Usado pelo endpoint admin sob demanda e pelo backup agendado.
-public sealed class BackupService(AppDbContext db, IConfiguration cfg)
+public sealed class BackupService(AppDbContext db, IConfiguration cfg, ILogger<BackupService> log)
 {
     private const string SufixoCorrompido = ".corrompido";
     internal const string MensagemFalhaIntegridade = "Backup gerado falhou no integrity_check.";
@@ -99,13 +100,24 @@ public sealed class BackupService(AppDbContext db, IConfiguration cfg)
         var limite = DateTime.UtcNow.AddDays(-dias);
         var removidos = 0;
         foreach (var f in Directory.EnumerateFiles(Dir, "he_*.db"))
-        {
-            try
-            {
-                if (File.GetLastWriteTimeUtc(f) < limite) { File.Delete(f); removidos++; }
-            }
-            catch { /* arquivo em uso — tenta no próximo ciclo */ }
-        }
+            if (TentarPodar(f, limite)) removidos++;
         return removidos;
+    }
+
+    /// Apaga o arquivo se for mais antigo que `limite`. Falha de E/S ou de permissão (arquivo em
+    /// uso, por exemplo) não interrompe a poda: vai para o log do servidor e tenta no próximo ciclo.
+    internal bool TentarPodar(string arquivo, DateTime limite)
+    {
+        try
+        {
+            if (File.GetLastWriteTimeUtc(arquivo) >= limite) return false;
+            File.Delete(arquivo);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning(ex, "Poda de backup não removeu {Arquivo} ({Causa})", arquivo, ex.GetType().Name);
+            return false;
+        }
     }
 }

@@ -4,6 +4,8 @@ using He.App.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace He.App.Tests.Services;
 
@@ -19,7 +21,7 @@ public class BackupServiceTests
             .Build();
         await SeedAsync(ctx.Db, 3);
 
-        var destino = await new BackupService(ctx.Db, cfg).ExecutarAsync("teste");
+        var destino = await new BackupService(ctx.Db, cfg, NullLogger<BackupService>.Instance).ExecutarAsync("teste");
 
         Assert.Equal("ok", await BackupService.VerificarIntegridadeAsync(destino));
         Assert.Equal(3, await ContarLancamentosAsync(destino));
@@ -38,7 +40,7 @@ public class BackupServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Backup:Dir"] = backupDir })
             .Build();
 
-        var podados = new BackupService(ctx.Db, cfg).PodarAntigos(1);
+        var podados = new BackupService(ctx.Db, cfg, NullLogger<BackupService>.Instance).PodarAntigos(1);
 
         Assert.Equal(0, podados);
         Assert.True(File.Exists(corrompido));
@@ -95,6 +97,42 @@ public class BackupServiceTests
             });
         }
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public void Falha_ao_podar_um_arquivo_vai_para_o_log_e_nao_derruba_a_poda()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "he-backup-poda-" + Guid.NewGuid().ToString("N"));
+        var preso = Path.Combine(dir, "he_preso.db");
+        Directory.CreateDirectory(preso); // diretório com nome de backup: File.Delete não o remove
+        try
+        {
+            var log = new LogCapturado();
+            var cfg = new ConfigurationBuilder().Build();
+
+            var removido = new BackupService(null!, cfg, log).TentarPodar(preso, DateTime.UtcNow.AddDays(1));
+
+            Assert.False(removido);
+            var aviso = Assert.Single(log.Entradas, e => e.Nivel == LogLevel.Warning);
+            Assert.Contains(preso, aviso.Mensagem);
+            Assert.True(Directory.Exists(preso));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private sealed class LogCapturado : ILogger<BackupService>
+    {
+        public List<(LogLevel Nivel, string Mensagem)> Entradas { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => Entradas.Add((logLevel, formatter(state, exception)));
     }
 
     private static async Task<long> ContarLancamentosAsync(string caminho)
