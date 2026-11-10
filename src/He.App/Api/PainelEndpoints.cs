@@ -223,10 +223,11 @@ public static class PainelEndpoints
     {
         var secPorId = secoesVisiveis.ToDictionary(s => s.Id);
 
+        // Pessoa = ChaveChapa ("21975" e "021975" são a mesma pessoa); o valor exibido é o gravado.
         var pessoas = lancs
-            .GroupBy(l => l.Chapa)
-            .Select(g => new { Chapa = g.Key, Lanc = g.OrderBy(l => l.Data).First() })
-            .OrderBy(x => x.Chapa, StringComparer.Ordinal)
+            .GroupBy(l => Texto.ChaveChapa(l.Chapa))
+            .Select(g => new { Chave = g.Key, Lanc = g.OrderBy(l => l.Data).First() })
+            .OrderBy(x => x.Chave, StringComparer.Ordinal)
             .ToList();
 
         var idxChapa = new Dictionary<string, int>();
@@ -235,7 +236,7 @@ public static class PainelEndpoints
         {
             var p = pessoas[i].Lanc;
             secPorId.TryGetValue(p.SecaoId, out var sec);
-            idxChapa[p.Chapa] = i;
+            idxChapa[pessoas[i].Chave] = i;
             collabs.Add(new[]
             {
                 p.Chapa,
@@ -248,8 +249,8 @@ public static class PainelEndpoints
 
         var rows = new List<object[]>();
         foreach (var g in lancs
-                     .GroupBy(l => (l.Chapa, l.Data))
-                     .OrderBy(x => x.Key.Chapa, StringComparer.Ordinal)
+                     .GroupBy(l => (Chave: Texto.ChaveChapa(l.Chapa), l.Data))
+                     .OrderBy(x => x.Key.Chave, StringComparer.Ordinal)
                      .ThenBy(x => x.Key.Data))
         {
             var data = g.Key.Data;
@@ -257,7 +258,7 @@ public static class PainelEndpoints
             dia = char.ToUpperInvariant(dia[0]) + dia[1..];
             rows.Add(new object[]
             {
-                idxChapa[g.Key.Chapa],
+                idxChapa[g.Key.Chave],
                 data.ToString("dd/MM", CultureInfo.InvariantCulture),
                 dia,
                 g.Sum(l => l.Minutos)

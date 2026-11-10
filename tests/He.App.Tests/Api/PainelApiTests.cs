@@ -254,6 +254,34 @@ public class PainelApiTests
         Assert.False(await ExisteEventoAsync(host.Factory, "admin", "open"));
     }
 
+    // "21975" e "021975" são a mesma pessoa: o painel não pode contá-la duas vezes.
+    [Fact]
+    public async Task Payload_agrupa_chapa_com_e_sem_zeros_como_uma_pessoa()
+    {
+        using var host = await CriarAsync(configFake: f => { f.EhAuditor = true; f.GruposAuditor = true; });
+        await SeedCompetenciaAsync(host.Factory, new CompetenciaDados
+        {
+            Nome = "Setembro/2026",
+            PeriodoInicio = new DateOnly(2026, 8, 20),
+            PeriodoFim = new DateOnly(2026, 9, 19),
+            Secoes = { new SecaoDados { Descricao = "SECAO ALFA", Supervisor = "SUP A", Gerencia = Ger, Diretoria = "DIR A" } },
+            Lancamentos =
+            {
+                new LancamentoDados { Chapa = "21975", Nome = "JOAO", Funcao = "F", Secao = "SECAO ALFA", Data = new DateOnly(2026, 8, 20), Minutos = 60 },
+                new LancamentoDados { Chapa = "021975", Nome = "JOAO", Funcao = "F", Secao = "SECAO ALFA", Data = new DateOnly(2026, 8, 21), Minutos = 30 },
+            }
+        });
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        using var doc = Json(await (await c.GetAsync("/api/dados")).Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+        Assert.Single(root.GetProperty("collabs").EnumerateArray());
+        var rows = root.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(0, r[0].GetInt32()));
+    }
+
     [Fact]
     public async Task Me_papel_vem_do_revalidador_nao_do_claim()
     {
