@@ -27,8 +27,9 @@ permissão de leitura, contato de RH e política LGPD/retenção validada com o 
   Host fora da lista com 400).
 - **Forwarded headers restritos (importante):** o app NÃO usa `ASPNETCORE_FORWARDEDHEADERS_ENABLED`.
   Para o Kestrel confiar em `X-Forwarded-Proto`/`X-Forwarded-For` vindo do proxy, defina no
-  `.env` o IP do proxy: `FORWARDED_PROXY_IP=<IP do proxy do EasyPanel>`. O `Program.cs` só
-  liga `UseForwardedHeaders` quando esse valor é um IP válido (anti-spoofing — spec A13). Sem
+  `.env` ou o IP do proxy (`FORWARDED_PROXY_IP=<IP do proxy do EasyPanel>`) ou a sub-rede CIDR
+  do proxy (`FORWARDED_NETWORK=<CIDR>`). Basta um dos dois: o `Program.cs` liga
+  `UseForwardedHeaders` quando `KnownProxy` ou `KnownNetwork` é válido (anti-spoofing — spec A13). Sem
   isso, atrás do proxy o cookie pode não ser marcado `Secure`/a origem pode divergir.
 - **Limite de login por IP (importante):** `/api/login` tem limite por IP
   (`Auth:Login:LimitePorIpPorMinuto`, padrão 60/min). Com `FORWARDED_PROXY_IP` (ou `FORWARDED_NETWORK`)

@@ -12,8 +12,9 @@ services:
       DataProtection__Path: "/data/keys"
       Backup__Dir: "/data/backups"
       # Forwarded headers RESTRITOS ao proxy (spec A13): o app só liga UseForwardedHeaders
-      # quando este valor é um IP válido. Preencha FORWARDED_PROXY_IP com o IP do proxy TLS
-      # do EasyPanel (deixe vazio se o painel não ficar atrás de proxy).
+      # quando KnownProxy (IP) ou KnownNetwork (CIDR) é válido. Preencha FORWARDED_PROXY_IP com o
+      # IP do proxy TLS do EasyPanel, ou FORWARDED_NETWORK com a sub-rede dele (um dos dois basta;
+      # deixe ambos vazios se o painel não ficar atrás de proxy).
       ForwardedHeaders__KnownProxy: "${FORWARDED_PROXY_IP:-}"
       ForwardedHeaders__KnownNetwork: "${FORWARDED_NETWORK:-}"
       Auth__Ldap__Server: "${LDAP_SERVER}"
