@@ -140,6 +140,62 @@ public class AcessosApiTests
     }
 
     [Fact]
+    public async Task Reativar_titular_devolve_acesso_e_sobrevive_a_reimportacao()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory);
+        await SeedVinculoAsync(host.Factory, Texto.Norm(Encarregado));
+
+        using var adm = await LogarAsync(host);
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(), confirmar: true)).StatusCode);
+        var id = await IdTitularAsync(adm, Encarregado);
+        Assert.Equal(204, (int)(await adm.DeleteAsync("/api/admin/titulares/" + id)).StatusCode);
+
+        Assert.Equal(204, (int)(await adm.PostJsonAsync("/api/admin/titulares/" + id + "/reativar", new { })).StatusCode);
+        Assert.False(await ExcluidoAsync(adm, Encarregado));
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(), confirmar: true)).StatusCode);
+        Assert.False(await ExcluidoAsync(adm, Encarregado));
+
+        using (var scope = host.Factory.Services.CreateScope())
+            Assert.Single(await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditoriaAdmin
+                .Where(a => a.Acao == "reativar-titular").ToListAsync());
+
+        ViraGestor(host);
+        using var c = await LogarAsync(host, "gestor");
+        Assert.Equal(new[] { Sehig }, Secoes(await (await c.GetAsync("/api/dados")).Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task Reativar_titular_desligado_pelo_rh_e_recusado()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory);
+        var desligado = new object[][] { new object[] { "000003", "DEMITIDO TESTE", "16.0.3.03.00.01.03", Sehig, "AUXILIAR", "Desligado" } };
+
+        using var adm = await LogarAsync(host);
+        Assert.Equal(200, (int)(await adm.UploadAsync("/api/admin/base-gestores/import", BaseXlsx(desligado), confirmar: true)).StatusCode);
+        var id = await IdTitularAsync(adm, "DEMITIDO TESTE");
+
+        Assert.Equal(409, (int)(await adm.PostJsonAsync("/api/admin/titulares/" + id + "/reativar", new { })).StatusCode);
+        Assert.True(await ExcluidoAsync(adm, "DEMITIDO TESTE"));
+    }
+
+    [Fact]
+    public async Task Reativar_titular_exige_auditor()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory);
+        await SeedBaseAsync(host.Factory);
+        int id;
+        using (var adm = await LogarAsync(host))
+            id = await IdTitularAsync(adm, Encarregado);
+
+        ViraGestor(host);
+        using var c = await LogarAsync(host, "gestor");
+        Assert.Equal(403, (int)(await c.PostJsonAsync("/api/admin/titulares/" + id + "/reativar", new { })).StatusCode);
+    }
+
+    [Fact]
     public async Task Exclusao_manual_de_titular_sem_chapa_persiste_apos_reimportar()
     {
         using var host = await CriarAsync();

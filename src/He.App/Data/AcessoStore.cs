@@ -5,8 +5,12 @@ namespace He.App.Data;
 
 /// Persistência da base de gestores do RH, dos titulares e dos acessos manuais.
 /// Toda escrita grava trilha em AuditoriaAdmin.
+public enum ResultadoReativacao { NaoEncontrado, DesligadoPeloRh, Reativado }
+
 public sealed class AcessoStore(AppDbContext db)
 {
+    private const string SituacaoDesligado = "Desligado";
+
     public async Task<FontesEscopo> FontesAsync() => new(
         await db.SecoesBase.AsNoTracking().ToListAsync(),
         await db.Titulares.AsNoTracking().ToListAsync(),
@@ -48,6 +52,23 @@ public sealed class AcessoStore(AppDbContext db)
         Auditar(por, "excluir-titular", $"norm={t.NormNome}; secao={t.CodigoSecao}");
         await db.SaveChangesAsync();
         return true;
+    }
+
+    /// Reativa um titular excluído a mão: remove as exclusões manuais que o alcançam e devolve o
+    /// acesso. Desligamento vindo do RH não é revertido aqui — só a base do RH pode fazê-lo.
+    public async Task<ResultadoReativacao> ReativarTitularAsync(int id, string por)
+    {
+        var t = await db.Titulares.FindAsync(id);
+        if (t is null) return ResultadoReativacao.NaoEncontrado;
+        if (t.Situacao == SituacaoDesligado) return ResultadoReativacao.DesligadoPeloRh;
+
+        var manuais = await db.TitularesExcluidosManual.ToListAsync();
+        var removidas = manuais.Where(m => m.Corresponde(t)).ToList();
+        db.TitularesExcluidosManual.RemoveRange(removidas);
+        t.Excluido = false;
+        Auditar(por, "reativar-titular", $"norm={t.NormNome}; secao={t.CodigoSecao}; exclusoesRemovidas={removidas.Count}");
+        await db.SaveChangesAsync();
+        return ResultadoReativacao.Reativado;
     }
 
     public Task<List<TitularExcluidoManual>> ExcluidosManualAsync()

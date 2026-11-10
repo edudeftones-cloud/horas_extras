@@ -42,6 +42,20 @@ public static class AcessosEndpoints
             return await st.ExcluirTitularAsync(id, cu.Sam) ? Results.NoContent() : Results.NotFound();
         });
 
+        admin.MapPost("/titulares/{id:int}/reativar", async (int id, HttpContext ctx, IAntiforgery af, AcessoStore st, ICurrentUser cu) =>
+        {
+            if (await AdminEndpoints.ValidarAntiforgery(af, ctx) is { } err) return err;
+            return (await st.ReativarTitularAsync(id, cu.Sam)) switch
+            {
+                ResultadoReativacao.Reativado => Results.NoContent(),
+                ResultadoReativacao.DesligadoPeloRh => Results.Json(new
+                {
+                    erro = "Titular desligado pelo RH: a reativação não se aplica. Só a base de gestores do RH pode reverter o desligamento."
+                }, statusCode: 409),
+                _ => Results.NotFound(),
+            };
+        });
+
         admin.MapGet("/secoes", SecoesAsync);
         admin.MapGet("/acessos", ListarAcessosAsync);
         admin.MapPost("/acessos", CriarAcessoAsync);

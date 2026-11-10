@@ -32,10 +32,13 @@
         ? '<button type="button" class="btn danger mini" data-d="1" data-sid="' + esc(vin.sid) + '">Desvincular</button>'
         : '<button type="button" class="btn mini" data-v="1">Vincular</button>';
       (p.titulares || []).filter(t => !t.excluido).forEach(t => {
-        acao += '<button type="button" class="btn danger mini" data-t="' + esc(t.id) + '" title="Retira o acesso de titular até a próxima importação da base">Excluir titular</button>';
+        acao += '<button type="button" class="btn danger mini" data-t="' + esc(t.id) + '" title="Retira o acesso de titular até ser reativado">Excluir titular</button>';
+      });
+      (p.titulares || []).filter(t => t.excluido && t.situacao !== 'Desligado').forEach(t => {
+        acao += '<button type="button" class="btn mini" data-r="' + esc(t.id) + '" title="Devolve o acesso de titular excluído">Reativar titular</button>';
       });
       const excluido = (p.titulares || []).length > 0 && p.titulares.every(t => t.excluido)
-        ? '<span class="sub2">Titular excluído (volta na próxima importação da base)</span>' : '';
+        ? '<span class="sub2">Titular excluído (continua excluído nas importações da base até ser reativado)</span>' : '';
       return '<tr>' +
         '<td><span class="pessoa">' + esc(p.pessoa || p.normNome) + '</span><span class="sub2">' + esc(p.area || '') + '</span>' + excluido + '</td>' +
         '<td>' + chipsOrigem(p.origens) + '</td>' +
@@ -162,7 +165,7 @@
   }
 
   async function excluirTitular(bt) {
-    if (!confirm('Excluir este titular?\n\nEle deixa de ver as seções da função de confiança até a próxima importação da base de gestores. Acessos pelo mapa mensal ou temporários continuam. A operação fica registrada na auditoria.')) return;
+    if (!confirm('Excluir este titular?\n\nEle deixa de ver as seções da função de confiança até ser reativado. A exclusão continua valendo nas importações da base de gestores. Acessos pelo mapa mensal ou temporários continuam. A operação fica registrada na auditoria.')) return;
     bt.disabled = true;
     try {
       await api('/api/admin/titulares/' + encodeURIComponent(bt.dataset.t), { method: 'DELETE' });
@@ -174,11 +177,26 @@
     }
   }
 
+  async function reativarTitular(bt) {
+    if (!confirm('Reativar este titular?\n\nEle volta a ver as seções da função de confiança, inclusive nas próximas importações da base. A operação fica registrada na auditoria.')) return;
+    bt.disabled = true;
+    try {
+      await api('/api/admin/titulares/' + encodeURIComponent(bt.dataset.r) + '/reativar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      toast('Titular reativado.', 'ok');
+      await carregarPessoas();
+    } catch (e) {
+      aviso(erro, msgDe(e) || 'Não foi possível reativar o titular.', 'err');
+      bt.disabled = false;
+    }
+  }
+
   tb.addEventListener('click', e => {
     const v = e.target.closest('button[data-v]');
     const d = e.target.closest('button[data-d]');
     const t = e.target.closest('button[data-t]');
+    const r = e.target.closest('button[data-r]');
     if (t) { excluirTitular(t); return; }
+    if (r) { reativarTitular(r); return; }
     if (v) {
       const tr = v.closest('tr');
       const idx = [...tb.querySelectorAll('tr')].indexOf(tr);
