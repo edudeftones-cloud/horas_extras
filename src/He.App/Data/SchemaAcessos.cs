@@ -60,5 +60,23 @@ public static class SchemaAcessos
         UPDATE "Titulares" SET "Situacao" = 'Desligado', "Excluido" = 1 WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','') AND (UPPER("Situacao") LIKE '%DEMIT%' OR UPPER("Situacao") LIKE '%DEMISS%' OR UPPER("Situacao") LIKE '%DESLIG%' OR UPPER("Situacao") LIKE '%RESCI%' OR UPPER("Situacao") LIKE '%EXONER%');
         UPDATE "Titulares" SET "Situacao" = 'Ativo' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','') AND UPPER(TRIM("Situacao")) LIKE 'ATIVO%';
         UPDATE "Titulares" SET "Situacao" = 'Afastado' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','');
+        -- Exclusões feitas a mão antes da tabela de exclusões manuais existir (ou antes de ela
+        -- ser gravada) estão só em Titulares.Excluido. Sem esta cópia, a próxima importação da
+        -- BASE devolveria o acesso. Chave = Texto.ChaveChapa (trim, sem zeros à esquerda).
+        INSERT INTO "TitularesExcluidosManual" ("ChaveChapa", "NormNome", "ExcluidoEm", "Por")
+        SELECT DISTINCT k."Chave", k."NormNome", strftime('%Y-%m-%d %H:%M:%f', 'now') || '0000', 'migracao'
+        FROM (
+            SELECT t."NormNome",
+                CASE
+                    WHEN TRIM(t."Chapa", ' ' || char(9) || char(10) || char(11) || char(12) || char(13)) = '' THEN ''
+                    WHEN LTRIM(TRIM(t."Chapa", ' ' || char(9) || char(10) || char(11) || char(12) || char(13)), '0') = '' THEN '0'
+                    ELSE LTRIM(TRIM(t."Chapa", ' ' || char(9) || char(10) || char(11) || char(12) || char(13)), '0')
+                END AS "Chave"
+            FROM "Titulares" t
+            WHERE t."Excluido" = 1 AND t."Situacao" <> 'Desligado'
+        ) k
+        WHERE NOT EXISTS (
+            SELECT 1 FROM "TitularesExcluidosManual" m
+            WHERE m."ChaveChapa" = k."Chave" AND m."NormNome" = k."NormNome");
         """;
 }
