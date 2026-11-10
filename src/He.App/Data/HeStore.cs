@@ -184,6 +184,8 @@ public sealed class HeStore(AppDbContext db)
         db.EventosAcesso.RemoveRange(db.EventosAcesso.Where(e => e.CompetenciaId == id));
         db.Lancamentos.RemoveRange(db.Lancamentos.Where(l => l.CompetenciaId == id));
         db.Secoes.RemoveRange(db.Secoes.Where(s => s.CompetenciaId == id));
+        // DivergenciaCompetencias tem FK Restrict → a divergência sai antes; seus lançamentos saem por cascata.
+        db.DivergenciaCompetencias.RemoveRange(db.DivergenciaCompetencias.Where(d => d.CompetenciaId == id));
         db.Competencias.Remove(comp);
         await db.SaveChangesAsync();
 

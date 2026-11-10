@@ -813,7 +813,49 @@ public class AdminApiTests
         Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().ToListAsync());
     }
 
+    // Competência com divergência importada: excluí-la não pode bater na FK RESTRICT de
+    // DivergenciaCompetencias. A divergência sai junto; os lançamentos saem por cascata.
+    [Fact]
+    public async Task Excluir_competencia_com_divergencia_funciona()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
+        await SeedDivergenciaAsync(host.Factory);
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        int compId;
+        using (var scope = host.Factory.Services.CreateScope())
+            compId = (await scope.ServiceProvider.GetRequiredService<AppDbContext>().Competencias.SingleAsync()).Id;
+
+        var r = await c.DeleteAsync("/api/admin/competencias/" + compId);
+        Assert.Equal(204, (int)r.StatusCode);
+
+        using var scopeDepois = host.Factory.Services.CreateScope();
+        var db = scopeDepois.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.Competencias.AsNoTracking().ToListAsync());
+        Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().Where(d => d.CompetenciaId == compId).ToListAsync());
+        Assert.Empty(await db.DivergenciaLancamentos.AsNoTracking().ToListAsync());
+    }
+
     // ----- helpers ---------------------------------------------------------
+
+    private static async Task SeedDivergenciaAsync(WebApplicationFactory<Program> f)
+    {
+        using var scope = f.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HeStore>();
+        var comp = await store.AtivaAsync();
+        await store.SubstituirDivergenciaAsync(new DivergenciaDados
+        {
+            Nome = "Setembro/2026",
+            PeriodoInicio = new DateOnly(2026, 8, 20),
+            PeriodoFim = new DateOnly(2026, 9, 19),
+            Lancamentos =
+            {
+                new DivergenciaLancamentoDados { Chapa = "000101", Nome = "PAULO", Secao = "SETOR UM", Data = new DateOnly(2026, 8, 20), ExtraAcima2h = "02:30" },
+            }
+        }, comp!.Id, "admin");
+    }
 
     // Cabeçalho mínimo que o DivergenciaImportador aceita: sem PERIODO ele aborta
     // ("Período não determinado"), porque é dele que saem Nome/PeriodoInicio/PeriodoFim.

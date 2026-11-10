@@ -9,6 +9,7 @@ public sealed class RetencaoAgendada(
     ILogger<RetencaoAgendada> log) : BackgroundService
 {
     private const int DiasPadrao = 365;
+    private const int DiasMaximo = 3650;
     private const int HoraPadrao = 3;
 
     /// ConfigSeguro e não GetValue&lt;int&gt;: estas leituras ficam no topo do BackgroundService,
@@ -21,6 +22,11 @@ public sealed class RetencaoAgendada(
 
         var dias = ConfigSeguro.Inteiro(cfg, DiasPadrao, minimo: 1, out var avisoDias, "Lgpd:RetencaoDias");
         if (avisoDias is not null) avisos.Add(avisoDias);
+        if (dias > DiasMaximo)
+        {
+            avisos.Add($"Lgpd:RetencaoDias acima de {DiasMaximo} (recebido {dias}) — usando {DiasPadrao}.");
+            dias = DiasPadrao;
+        }
 
         var hora = ConfigSeguro.Inteiro(cfg, HoraPadrao, minimo: 0, out var avisoHora, "Lgpd:HoraPurgeUtc");
         if (avisoHora is not null) avisos.Add(avisoHora);

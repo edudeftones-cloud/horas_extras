@@ -61,6 +61,24 @@ public class RetencaoAgendadaConfigTests
     }
 
     [Fact]
+    public void Dias_acima_de_3650_usa_365_com_aviso()
+    {
+        var (d, _, avisos) = RetencaoAgendada.LerConfiguracao(Cfg(("Lgpd:RetencaoDias", "99999")));
+
+        Assert.Equal(365, d);
+        Assert.Contains(avisos, a => a.Contains("Lgpd:RetencaoDias"));
+    }
+
+    [Fact]
+    public void Dias_no_teto_de_3650_e_aceito_sem_aviso()
+    {
+        var (d, _, avisos) = RetencaoAgendada.LerConfiguracao(Cfg(("Lgpd:RetencaoDias", "3650")));
+
+        Assert.Equal(3650, d);
+        Assert.Empty(avisos);
+    }
+
+    [Fact]
     public void Valores_validos_sao_respeitados_sem_aviso()
     {
         var (d, h, avisos) = RetencaoAgendada.LerConfiguracao(
