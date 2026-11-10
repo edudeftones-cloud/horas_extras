@@ -229,7 +229,8 @@ public static class AdminEndpoints
             return ok ? Results.NoContent() : Results.NotFound();
         });
 
-        admin.MapGet("/pessoas", async (int? competenciaId, HttpContext ctx, HeStore store) =>
+        admin.MapGet("/pessoas", async (int? competenciaId, HttpContext ctx, HeStore store, AcessoStore st,
+            AcessoService acesso) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
 
@@ -237,29 +238,8 @@ public static class AdminEndpoints
             if (comp is null)
                 return Results.Json(new { motivo = "semCompetencia" }, statusCode: 404);
 
-            var secoes = await store.SecoesDa(comp.Id).ToListAsync();
-            var catalogo = RelatorioService.CatalogoDe(secoes);
-            var vinculos = await store.ListarVinculosAsync();
-            var vinculoPorNorm = vinculos
-                .Where(v => v.NormNome.Length > 0)
-                .GroupBy(v => v.NormNome, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-
-            var pessoas = catalogo.Select(p =>
-            {
-                vinculoPorNorm.TryGetValue(p.NormNome, out var v);
-                return new
-                {
-                    pessoa = p.Nome,
-                    normNome = p.NormNome,
-                    niveis = p.Niveis,
-                    numeroSecoes = p.NumeroSecoes,
-                    area = p.Area,
-                    vinculo = v is null ? null : new { sam = v.SamAccountName, sid = v.ObjectSid },
-                    status = v is null ? "semVinculo" : "vinculado"
-                };
-            }).ToList();
-
+            // União: mapa mensal da competência + titulares da base do RH + acessos manuais vigentes.
+            var pessoas = await AcessosEndpoints.PessoasAsync(comp, store, st, acesso.Hoje());
             return Results.Ok(new { competenciaId = comp.Id, pessoas });
         });
 
@@ -677,21 +657,26 @@ public static class AdminEndpoints
         // um no seu recorte — mesmo padrão de /api/dados. Autorização mínima vem do
         // FallbackPolicy (usuário autenticado); o escopo real é aplicado dentro do handler.
         app.MapGet("/api/admin/evolucao", async (int[]? comp, string? dir, string? ger, string? sup,
-                EvolucaoService evo, HttpContext ctx, IAuthorizationService authz, HeStore store, ICurrentUser cu) =>
+                EvolucaoService evo, HttpContext ctx, IAuthorizationService authz, HeStore store, ICurrentUser cu,
+                AcessoService acesso) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
 
             var ehAuditor = (await authz.AuthorizeAsync(ctx.User, "Auditor")).Succeeded;
             string? escopoPessoa = null;
+            EscopoPessoa? escopo = null;
             if (!ehAuditor)
             {
                 var vinculo = await store.PorSidAsync(cu.Sid);
                 if (vinculo is null)
                     return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
                 escopoPessoa = vinculo.NormNome;
+                // Sem competência: o escopo por seção vem só de titular/acesso temporário. O mapa
+                // mensal continua valendo linha a linha pelo nome (regra anterior, sem regressão).
+                escopo = await acesso.EscopoAsync(vinculo.NormNome, competenciaId: null);
             }
 
-            var payload = await evo.MontarAsync(comp, dir, ger, sup, escopoPessoa);
+            var payload = await evo.MontarAsync(comp, dir, ger, sup, escopoPessoa, escopo);
             if (payload is null)
                 return Results.Json(new { motivo = "semFolha" }, statusCode: 404);
 
@@ -818,7 +803,7 @@ public static class AdminEndpoints
 
     // Retorna true quando o auditor já atingiu Auth:AdSearch:MaxPerMinute na janela deslizante
     // de 1 min; incrementa o contador caso contrário (mesmo padrão de cache do /api/audit).
-    private static bool AdSearchEstourou(IMemoryCache cache, string sam, int max)
+    internal static bool AdSearchEstourou(IMemoryCache cache, string sam, int max)
     {
         var chave = "adsearch:" + sam;
         var agora = DateTime.UtcNow;
@@ -869,7 +854,7 @@ public static class AdminEndpoints
 
     private static readonly byte[] ZipMagic = { 0x50, 0x4B, 0x03, 0x04 };
 
-    private static string? ValidarArquivo(IFormFile? arquivo)
+    internal static string? ValidarArquivo(IFormFile? arquivo)
     {
         if (arquivo is null || arquivo.Length == 0)
             return "Anexe o arquivo .xlsx no campo correspondente.";
@@ -884,7 +869,7 @@ public static class AdminEndpoints
         return null;
     }
 
-    private static async Task<string?> ValidarMagicBytesAsync(IFormFile arquivo)
+    internal static async Task<string?> ValidarMagicBytesAsync(IFormFile arquivo)
     {
         var peek = arquivo.OpenReadStream();
         try
@@ -902,7 +887,7 @@ public static class AdminEndpoints
         }
     }
 
-    private static bool UploadEstourou(IMemoryCache cache, string sam)
+    internal static bool UploadEstourou(IMemoryCache cache, string sam)
     {
         var chave = "upload:" + sam;
         var agora = DateTime.UtcNow;

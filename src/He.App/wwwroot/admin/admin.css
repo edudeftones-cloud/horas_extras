@@ -187,3 +187,12 @@ dialog.drawer::backdrop{background:rgba(10,32,38,.55)}
 /* ---------- responsivo ---------- */
 @media(max-width:980px){.sgrid{grid-template-columns:1fr 1fr}.bgrid{grid-template-columns:1fr}.frm-grid{grid-template-columns:1fr}.adm-grid{grid-template-columns:1fr 1fr}.toolbar{grid-template-columns:1fr}}
 @media(max-width:560px){.sgrid{grid-template-columns:1fr}.adm-grid{grid-template-columns:1fr}.toolbar{grid-template-columns:1fr}.guia-flow{flex-direction:column}.guia-flow-arrow{transform:rotate(90deg)}}
+
+/* Acessos (titulares/temporários) */
+.mt-5{margin-top:var(--sp-5)}
+dialog.drawer.drawer-lg{width:min(820px,calc(100% - 2 * var(--sp-5)))}
+.secoes-lista{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md);padding:var(--sp-2);margin:var(--sp-2) 0;background:var(--surface-2)}
+.secoes-lista label,.chk{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:.8rem;padding:3px 0;cursor:pointer;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink)}
+.secoes-lista .cod{color:var(--ink-3);font-size:.7rem;margin-left:auto;white-space:nowrap}
+.sug-sel{max-width:100%;font-size:.78rem}
+.prev-lista{max-height:180px;overflow:auto;font-size:.78rem;margin:var(--sp-2) 0}

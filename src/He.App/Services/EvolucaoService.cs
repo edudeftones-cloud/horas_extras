@@ -9,7 +9,8 @@ namespace He.App.Services;
 public sealed class EvolucaoService(HeStore store)
 {
     public async Task<object?> MontarAsync(IReadOnlyCollection<int>? competenciaIds,
-        string? dir, string? ger, string? sup, string? escopoPessoaNorm = null)
+        string? dir, string? ger, string? sup, string? escopoPessoaNorm = null,
+        EscopoPessoa? escopo = null)
     {
         var todas = await store.ListarFolhaCompetenciasAsync();
         if (todas.Count == 0) return null;
@@ -24,13 +25,15 @@ public sealed class EvolucaoService(HeStore store)
 
         // Gestor (não-auditor): restringe à própria hierarquia antes de tudo — nunca confia
         // em dir/ger/sup vindos da query, senão um gestor poderia enxergar outra área só
-        // trocando o parâmetro. Escopo idêntico ao EscopoService (supervisor/gerência/diretoria).
+        // trocando o parâmetro. Escopo = hierarquia por nome da própria linha da folha
+        // (supervisor/gerência/diretoria) OU seção dentro do escopo de titular/acesso manual.
         if (escopoPessoaNorm is { Length: > 0 })
         {
             baseRows = baseRows.Where(l =>
                 l.NormSupervisor == escopoPessoaNorm
                 || l.NormGerencia == escopoPessoaNorm
-                || l.NormDiretoria == escopoPessoaNorm).ToList();
+                || l.NormDiretoria == escopoPessoaNorm
+                || (escopo is not null && escopo.Contem(l.NormSecao))).ToList();
         }
 
         // Opções dos filtros vêm do recorte por competência+escopo (não do filtro atual),

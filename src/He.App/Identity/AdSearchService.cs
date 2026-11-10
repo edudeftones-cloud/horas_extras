@@ -50,6 +50,71 @@ public sealed class AdSearchService : IAdSearch
         });
     }
 
+    // Pessoa + usuário + conta habilitada (bit 2 de userAccountControl desligado).
+    private const string FiltroAtivos =
+        "(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(sAMAccountName={0}*))";
+    private const string Alfabeto = "abcdefghijklmnopqrstuvwxyz0123456789";
+    private const int ProfundidadeMax = 6;
+    // MaxPageSize padrão do AD. No Linux a libldap devolve as primeiras N entradas SEM lançar
+    // exceção quando o limite estoura (medido: fatia "0*" = 1000 de >1000), então o corte é
+    // detectado também pelo ResultCode e pela contagem.
+    private const int LimiteServidor = 1000;
+
+    // Sem controle de paginação: no Linux a libldap devolve "feature is not supported" com
+    // PageResultRequestControl contra o AD. Fatiamos pela inicial do sAMAccountName e, se uma
+    // fatia estoura o limite do servidor (MaxPageSize), subdividimos (a* → aa*, ab*, ...).
+    public async Task<List<AdCandidato>> ListarUsuariosAtivosAsync()
+    {
+        return await Task.Run(() =>
+        {
+            using var busca = NovaConexao(_cfg["Auth:Ldap:SearchUser"]!, _cfg["Auth:Ldap:SearchPassword"]!);
+            busca.Bind();
+            var baseDn = _cfg["Auth:Ldap:BaseDn"] ?? "";
+            var porSid = new Dictionary<string, AdCandidato>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in Alfabeto + "._-")
+                Fatia(busca, baseDn, c.ToString(), porSid);
+            return porSid.Values.ToList();
+        });
+    }
+
+    private static void Fatia(LdapConnection conn, string baseDn, string prefixo, Dictionary<string, AdCandidato> porSid,
+        bool exato = false)
+    {
+        // exato: o login é igual ao prefixo (sem '*'), que nenhuma subfatia "prefixo+c*" cobre.
+        var filtro = string.Format(FiltroAtivos, LdapLoginService.Escapa(prefixo));
+        if (exato) filtro = filtro.Replace("*))", "))");
+        var req = new SearchRequest(baseDn, filtro, SearchScope.Subtree, "sAMAccountName", "displayName", "objectSid");
+        SearchResponse? resp;
+        bool cortada;
+        try
+        {
+            resp = (SearchResponse)conn.SendRequest(req);
+            cortada = resp.ResultCode == ResultCode.SizeLimitExceeded || resp.Entries.Count >= LimiteServidor;
+        }
+        catch (DirectoryOperationException ex) when (ex.Response?.ResultCode == ResultCode.SizeLimitExceeded)
+        {
+            resp = null;
+            cortada = true;
+        }
+        if (cortada)
+        {
+            if (prefixo.Length >= ProfundidadeMax)
+                throw new InvalidOperationException($"Fatia LDAP '{prefixo}*' ainda excede {LimiteServidor} contas.");
+            Fatia(conn, baseDn, prefixo, porSid, exato: true);
+            foreach (var c in Alfabeto + "._-")
+                Fatia(conn, baseDn, prefixo + c, porSid);
+            return;
+        }
+        foreach (SearchResultEntry e in resp!.Entries)
+        {
+            var sam = Atributo(e, "sAMAccountName");
+            var display = Atributo(e, "displayName");
+            var sid = Sid(e);
+            if (sam is null || string.IsNullOrEmpty(display) || sid is null) continue;
+            porSid[sid] = new AdCandidato(sid, sam, display);
+        }
+    }
+
     private LdapConnection NovaConexao(string usuario, string senha)
     {
         var server = _cfg["Auth:Ldap:Server"] ?? "";

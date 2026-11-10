@@ -5,26 +5,40 @@
   let emBusca = false;
   const semVinculo = 'Sem vínculo';
 
+  const ROTULO_ORIGEM = { mapa: 'Mapa mensal', titular: 'Titular (RH)', manual: 'Temporário' };
+  function chipsOrigem(origens) {
+    return (origens || []).map(o => '<span class="st ' + (o === 'manual' ? 'warn-st' : o === 'titular' ? 'teal' : 'off') + '">'
+      + esc(ROTULO_ORIGEM[o] || o) + '</span>').join(' ') || '<span class="muted">—</span>';
+  }
+
   function chipsNiveis(niveis) {
     return (niveis || []).map(n => '<span class="lvl">' + esc(n) + '</span>').join('') || '<span class="muted">—</span>';
   }
 
   function renderPessoas(lista) {
     PESSOAS = lista || [];
-    $('tcount').textContent = PESSOAS.length.toLocaleString('pt-BR') + ' pessoas-líder';
+    const semV = PESSOAS.filter(p => p.status !== 'vinculado').length;
+    $('tcount').textContent = PESSOAS.length.toLocaleString('pt-BR') + ' pessoas com acesso previsto · '
+      + semV.toLocaleString('pt-BR') + ' sem vínculo AD';
     vazio.hidden = PESSOAS.length > 0;
     vazio.innerHTML = PESSOAS.length ? '' :
-      '<b>Nenhuma pessoa-líder</b><br>Esta competência não possui diretores, gerentes ou supervisores no catálogo. Importe uma planilha com seções preenchidas.';
+      '<b>Nenhuma pessoa</b><br>Importe a planilha da competência ou a base de gestores do RH em <a class="link" href="import.html">Importar</a>.';
     tb.innerHTML = PESSOAS.map(p => {
       const vin = p.vinculo;
       const st = p.status === 'vinculado'
         ? '<span class="st ok">Vinculado</span>'
         : '<span class="st off">' + semVinculo + '</span>';
-      const acao = vin
+      let acao = vin
         ? '<button type="button" class="btn danger mini" data-d="1" data-sid="' + esc(vin.sid) + '">Desvincular</button>'
         : '<button type="button" class="btn mini" data-v="1">Vincular</button>';
+      (p.titulares || []).filter(t => !t.excluido).forEach(t => {
+        acao += '<button type="button" class="btn danger mini" data-t="' + esc(t.id) + '" title="Retira o acesso de titular até a próxima importação da base">Excluir titular</button>';
+      });
+      const excluido = (p.titulares || []).length > 0 && p.titulares.every(t => t.excluido)
+        ? '<span class="sub2">Titular excluído (volta na próxima importação da base)</span>' : '';
       return '<tr>' +
-        '<td><span class="pessoa">' + esc(p.pessoa || p.normNome) + '</span><span class="sub2">' + esc(p.area || '') + '</span></td>' +
+        '<td><span class="pessoa">' + esc(p.pessoa || p.normNome) + '</span><span class="sub2">' + esc(p.area || '') + '</span>' + excluido + '</td>' +
+        '<td>' + chipsOrigem(p.origens) + '</td>' +
         '<td>' + chipsNiveis(p.niveis) + '</td>' +
         '<td class="num">' + (p.numeroSecoes ?? 0).toLocaleString('pt-BR') + '</td>' +
         '<td>' + (vin ? '<span class="vin">' + esc(vin.sam) + '</span>' : '<span class="muted">—</span>') + '</td>' +
@@ -141,9 +155,24 @@
     }
   }
 
+  async function excluirTitular(bt) {
+    if (!confirm('Excluir este titular?\n\nEle deixa de ver as seções da função de confiança até a próxima importação da base de gestores. Acessos pelo mapa mensal ou temporários continuam. A operação fica registrada na auditoria.')) return;
+    bt.disabled = true;
+    try {
+      await api('/api/admin/titulares/' + encodeURIComponent(bt.dataset.t), { method: 'DELETE' });
+      toast('Titular excluído.', 'ok');
+      await carregarPessoas();
+    } catch (e) {
+      aviso(erro, msgDe(e) || 'Não foi possível excluir o titular.', 'err');
+      bt.disabled = false;
+    }
+  }
+
   tb.addEventListener('click', e => {
     const v = e.target.closest('button[data-v]');
     const d = e.target.closest('button[data-d]');
+    const t = e.target.closest('button[data-t]');
+    if (t) { excluirTitular(t); return; }
     if (v) {
       const tr = v.closest('tr');
       const idx = [...tb.querySelectorAll('tr')].indexOf(tr);

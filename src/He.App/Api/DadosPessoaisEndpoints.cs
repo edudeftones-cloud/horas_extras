@@ -37,6 +37,12 @@ public static class DadosPessoaisEndpoints
 
     internal sealed record AuditoriaDto(DateTime Utc, string Sam, string Acao, string Detalhe);
 
+    internal sealed record FuncaoConfiancaDto(string Chapa, string Nome, string Funcao, string Secao,
+        string Situacao, bool Excluido);
+
+    internal sealed record AcessoTemporarioDto(string Nome, string Secoes, string Motivo, DateOnly? ValidoAte,
+        DateTime CriadoEm, string CriadoPor);
+
     public sealed record AnonimizarDto(string? Sam, string? Chapa, string? Motivo);
 
     internal sealed record ExportDto(
@@ -46,7 +52,9 @@ public static class DadosPessoaisEndpoints
         List<FolhaDto> Folha,
         List<DivergenciaDto> Divergencias,
         List<EventoAcessoDto> EventosAcesso,
-        List<AuditoriaDto> Auditoria);
+        List<AuditoriaDto> Auditoria,
+        List<FuncaoConfiancaDto> FuncoesConfianca,
+        List<AcessoTemporarioDto> AcessosTemporarios);
 
     public static void Map(WebApplication app)
     {
@@ -176,6 +184,8 @@ public static class DadosPessoaisEndpoints
                     divergencias = res.Divergencias,
                     eventos = res.Eventos,
                     vinculos = res.Vinculos,
+                    titulares = res.Titulares,
+                    acessosTemporarios = res.AcessosManuais,
                     total = res.Total,
                 },
             });
@@ -229,6 +239,15 @@ public static class DadosPessoaisEndpoints
             ? new List<AuditoriaAdmin>()
             : await db.AuditoriaAdmin.Where(a => sams.Contains(a.SamAccountName)).OrderBy(a => a.Utc).ToListAsync();
 
+        // Base do RH (função de confiança) e acessos temporários: por chapa ou pelo nome
+        // normalizado dos vínculos — também são dado pessoal guardado sobre a pessoa.
+        var norms = vinculos.Select(v => v.NormNome).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        var funcoes = await db.Titulares.AsNoTracking()
+            .Where(t => chapas.Contains(t.Chapa) || norms.Contains(t.NormNome)).OrderBy(t => t.Id).ToListAsync();
+        var acessosTemp = norms.Count == 0
+            ? new List<AcessoManual>()
+            : await db.AcessosManuais.AsNoTracking().Where(a => norms.Contains(a.NormNome)).OrderBy(a => a.Id).ToListAsync();
+
         var nomeTitular = lancs.FirstOrDefault()?.Nome
             ?? folha.FirstOrDefault()?.Nome
             ?? divs.FirstOrDefault()?.Nome
@@ -259,7 +278,11 @@ public static class DadosPessoaisEndpoints
                 l.BatidasIncluidas)).ToList(),
             eventos.Select(e => new EventoAcessoDto(e.Utc, e.SamAccountName, e.DisplayName,
                 e.Tipo, e.Pagina, e.Recorte)).ToList(),
-            auditoria.Select(a => new AuditoriaDto(a.Utc, a.SamAccountName, a.Acao, a.Detalhe)).ToList());
+            auditoria.Select(a => new AuditoriaDto(a.Utc, a.SamAccountName, a.Acao, a.Detalhe)).ToList(),
+            funcoes.Select(t => new FuncaoConfiancaDto(t.Chapa, t.Nome, t.Funcao, t.DescricaoSecao,
+                t.Situacao, t.Excluido)).ToList(),
+            acessosTemp.Select(a => new AcessoTemporarioDto(a.Nome, a.Secoes, a.Motivo, a.ValidoAte,
+                a.CriadoEm, a.CriadoPor)).ToList());
     }
 
     /// A anonimização só roda com `Lgpd:AnonimizacaoHabilitada` explicitamente "true".

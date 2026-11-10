@@ -15,8 +15,10 @@ public sealed class AnonimizacaoResultado
     public int Divergencias { get; set; }
     public int Eventos { get; set; }
     public int Vinculos { get; set; }
+    public int Titulares { get; set; }
+    public int AcessosManuais { get; set; }
 
-    public int Total => Lancamentos + Folha + Divergencias + Eventos + Vinculos;
+    public int Total => Lancamentos + Folha + Divergencias + Eventos + Vinculos + Titulares + AcessosManuais;
 }
 
 /// Anonimização de dado pessoal (LGPD, direito ao esquecimento).
@@ -133,6 +135,21 @@ public sealed class AnonimizacaoService(AppDbContext db, ISalLgpd sal, ILogger<A
                 res.Vinculos++;
             }
 
+            // Base de gestores do RH e acessos temporários guardam nome (e chapa) da pessoa:
+            // somem por inteiro. Uma reimportação da BASE_GESTOR que ainda a liste a traz de
+            // volta — isso é dado novo vindo do RH, não falha da anonimização (PRIVACY.md §5).
+            var normsDoTitular = titular.Vinculos.Select(v => v.NormNome).Where(n => n.Length > 0)
+                .Distinct(StringComparer.Ordinal).ToList();
+            var funcoes = await db.Titulares
+                .Where(t => chapas.Contains(t.Chapa) || normsDoTitular.Contains(t.NormNome)).ToListAsync(ct);
+            db.Titulares.RemoveRange(funcoes);
+            res.Titulares = funcoes.Count;
+            var acessos = normsDoTitular.Count == 0
+                ? new List<AcessoManual>()
+                : await db.AcessosManuais.Where(a => normsDoTitular.Contains(a.NormNome)).ToListAsync(ct);
+            db.AcessosManuais.RemoveRange(acessos);
+            res.AcessosManuais = acessos.Count;
+
             // Trilha: pseudônimo + motivo + contagens. O nome original NÃO entra aqui —
             // seria desfazer a anonimização dentro da própria prova de que ela aconteceu.
             db.AuditoriaAdmin.Add(new AuditoriaAdmin
@@ -143,7 +160,8 @@ public sealed class AnonimizacaoService(AppDbContext db, ISalLgpd sal, ILogger<A
                 Detalhe = $"pseudonimo={pseudo}; motivo={motivo.Trim()}; "
                         + $"chapas={(chapas.Count > 0 ? string.Join('/', chapas) : "-")}; "
                         + $"lancamentos={res.Lancamentos}; folha={res.Folha}; "
-                        + $"divergencias={res.Divergencias}; eventos={res.Eventos}; vinculos={res.Vinculos}",
+                        + $"divergencias={res.Divergencias}; eventos={res.Eventos}; vinculos={res.Vinculos}; "
+                        + $"titulares={res.Titulares}; acessos={res.AcessosManuais}",
             });
 
             await db.SaveChangesAsync(ct);

@@ -17,6 +17,10 @@ public sealed class AppDbContext : DbContext
     public DbSet<FolhaLancamento> FolhaLancamentos => Set<FolhaLancamento>();
     public DbSet<DivergenciaCompetencia> DivergenciaCompetencias => Set<DivergenciaCompetencia>();
     public DbSet<DivergenciaLancamento> DivergenciaLancamentos => Set<DivergenciaLancamento>();
+    public DbSet<SecaoBase> SecoesBase => Set<SecaoBase>();
+    public DbSet<Titular> Titulares => Set<Titular>();
+    public DbSet<AcessoManual> AcessosManuais => Set<AcessoManual>();
+    public DbSet<BaseGestorImportacao> BaseGestorImportacoes => Set<BaseGestorImportacao>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -57,6 +61,9 @@ public sealed class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<DivergenciaLancamento>().Property(x => x.Chapa).HasMaxLength(20);
         b.Entity<DivergenciaLancamento>().HasIndex(x => new { x.DivergenciaCompetenciaId, x.NormSecao });
+        b.Entity<SecaoBase>().HasIndex(x => x.Codigo).IsUnique();
+        b.Entity<Titular>().HasIndex(x => x.NormNome);
+        b.Entity<AcessoManual>().HasIndex(x => x.NormNome);
         b.Entity<DivergenciaLancamento>().HasOne<DivergenciaCompetencia>().WithMany().HasForeignKey(x => x.DivergenciaCompetenciaId)
             .OnDelete(DeleteBehavior.Cascade);
     }

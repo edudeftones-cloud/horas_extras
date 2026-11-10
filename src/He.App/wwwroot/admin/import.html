@@ -72,7 +72,21 @@
 
   <section id="res" class="result" hidden></section>
 
-  <div class="card" style="margin-top:var(--sp-5)">
+  <div class="card mt-5" id="base-card">
+    <h3>Base de gestores (RH)</h3>
+    <div class="hint">Planilha <b>BASE_GESTOR</b> com as abas <b>BASE SEÇÃO</b> e <b>TITULARES_CONFIANÇA</b>. Todo titular de
+      função de confiança (diretor, gerente, coordenador, supervisor, encarregado, secretário) passa a ver a própria seção e as
+      subordinadas. Vale para todas as competências até a próxima importação, que substitui a base inteira.</div>
+    <div id="base-atual" class="hint2"></div>
+    <form id="base-frm" class="searchrow" novalidate>
+      <input id="base-arq" type="file" accept=".xlsx" aria-label="Planilha BASE_GESTOR (.xlsx)">
+      <button id="base-previa" class="btn" type="submit">Pré-visualizar</button>
+    </form>
+    <div id="base-msg" class="aviso" role="status" aria-live="polite" hidden></div>
+    <div id="base-res" hidden></div>
+  </div>
+
+  <div class="card mt-5">
     <h3>Competências cadastradas</h3>
     <div class="hint">A competência ativa é a exibida no painel. Excluir remove os dados da competência (seções, lançamentos e eventos) — os vínculos do AD são mantidos.</div>
     <div class="scrollx">
@@ -90,7 +104,7 @@
     <div id="compsVazio" class="cards-empty" hidden></div>
   </div>
 
-  <div class="card" style="margin-top:var(--sp-5)">
+  <div class="card mt-5">
     <h3>Folhas importadas (Evolução Mensal)</h3>
     <div class="scrollx">
       <table class="adm-table">
@@ -106,7 +120,7 @@
     <div id="folhaVazio" class="cards-empty" hidden></div>
   </div>
 
-  <div class="card" style="margin-top:var(--sp-5)">
+  <div class="card mt-5">
     <h3>Divergências importadas</h3>
     <div class="scrollx">
       <table class="adm-table">
@@ -126,5 +140,6 @@
 <footer>Acesso restrito à auditoria · Horas Extras</footer>
 <script src="admin.js"></script>
 <script src="import.js" defer></script>
+<script src="base-gestores.js" defer></script>
 </body>
 </html>

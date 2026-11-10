@@ -20,7 +20,7 @@ public static class PainelEndpoints
 
     public static void Map(WebApplication app)
     {
-        app.MapGet("/api/me", async (ICurrentUser cu, HeStore store, IAuthorizationService authz,
+        app.MapGet("/api/me", async (ICurrentUser cu, HeStore store, AcessoService acesso, IAuthorizationService authz,
                 IConfiguration cfg, HttpContext ctx) =>
             {
                 ctx.Response.Headers.CacheControl = "no-store";
@@ -31,14 +31,16 @@ public static class PainelEndpoints
                 var vinculo = ehAuditor ? null : await store.PorSidAsync(cu.Sid);
                 var ativa = await store.AtivaAsync();
 
+                // Vínculo sem nenhuma fonte de escopo (ex.: acesso temporário expirado ou
+                // revogado) equivale a sem vínculo: nada a ver.
                 string? area = null;
-                if (!ehAuditor && vinculo is not null && ativa is not null)
+                var papel = ehAuditor ? "auditor" : "semVinculo";
+                if (!ehAuditor && vinculo is not null)
                 {
-                    var secoes = await store.SecoesDa(ativa.Id).ToListAsync();
-                    area = RotuloDe(secoes.Select(SecaoDadosDe), vinculo.NormNome);
+                    var escopo = await acesso.EscopoAsync(vinculo.NormNome, ativa?.Id);
+                    area = escopo.Rotulo;
+                    if (escopo.TemAcesso) papel = "gestor";
                 }
-
-                var papel = ehAuditor ? "auditor" : vinculo is not null ? "gestor" : "semVinculo";
 
                 return Results.Ok(new
                 {
@@ -67,8 +69,8 @@ public static class PainelEndpoints
                 }));
             });
 
-        app.MapGet("/api/dados", async (int? competenciaId, ICurrentUser cu, HeStore store, IAuthorizationService authz,
-                HttpContext ctx) =>
+        app.MapGet("/api/dados", async (int? competenciaId, ICurrentUser cu, HeStore store, AcessoService acesso,
+                IAuthorizationService authz, HttpContext ctx) =>
             {
                 ctx.Response.Headers.CacheControl = "no-store";
 
@@ -83,7 +85,7 @@ public static class PainelEndpoints
                     return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
 
                 var todas = await store.SecoesDa(ativa.Id).ToListAsync();
-                var dados = todas.Select(SecaoDadosDe).ToList();
+                var dados = todas.Select(AcessoService.SecaoDadosDe).ToList();
 
                 string? rotulo = null;
                 var visiveis = new List<SecaoDados>();
@@ -93,9 +95,11 @@ public static class PainelEndpoints
                 }
                 else
                 {
-                    var set = EscopoService.SecoesDe(dados, vinculo!.NormNome);
-                    visiveis = dados.Where(s => set.Contains(s.NormDescricao)).ToList();
-                    rotulo = RotuloDe(dados, vinculo.NormNome);
+                    var escopo = await acesso.EscopoAsync(vinculo!.NormNome, ativa.Id);
+                    if (!escopo.TemAcesso)
+                        return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
+                    visiveis = dados.Where(s => escopo.Contem(s.NormDescricao)).ToList();
+                    rotulo = escopo.Rotulo;
                 }
 
                 var visIds = todas
@@ -140,7 +144,7 @@ public static class PainelEndpoints
         });
 
         app.MapGet("/api/divergencias", async (int? competenciaId, ICurrentUser cu, HeStore store,
-                IAuthorizationService authz, HttpContext ctx) =>
+                AcessoService acesso, IAuthorizationService authz, HttpContext ctx) =>
             {
                 ctx.Response.Headers.CacheControl = "no-store";
 
@@ -158,23 +162,28 @@ public static class PainelEndpoints
                     return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
 
                 var todas = await store.SecoesDa(ativa.Id).ToListAsync();
-                var dados = todas.Select(SecaoDadosDe).ToList();
+                var dados = todas.Select(AcessoService.SecaoDadosDe).ToList();
 
                 HashSet<string> normVisiveis;
                 string? rotulo = null;
+                EscopoPessoa? escopo = null;
                 if (ehAuditor)
                 {
                     normVisiveis = dados.Select(s => s.NormDescricao).ToHashSet(StringComparer.Ordinal);
                 }
                 else
                 {
-                    normVisiveis = EscopoService.SecoesDe(dados, vinculo!.NormNome);
-                    rotulo = RotuloDe(dados, vinculo.NormNome);
+                    escopo = await acesso.EscopoAsync(vinculo!.NormNome, ativa.Id);
+                    if (!escopo.TemAcesso)
+                        return Results.Json(new { motivo = "semVinculo" }, statusCode: 403);
+                    normVisiveis = dados.Where(s => escopo.Contem(s.NormDescricao))
+                        .Select(s => s.NormDescricao).ToHashSet(StringComparer.Ordinal);
+                    rotulo = escopo.Rotulo;
                 }
 
                 var lancs = await store.DivergenciaLancamentosDe(divComp.Id).ToListAsync();
-                if (!ehAuditor)
-                    lancs = lancs.Where(l => normVisiveis.Contains(l.NormSecao)).ToList();
+                if (escopo is not null)
+                    lancs = lancs.Where(l => escopo.Contem(l.NormSecao)).ToList();
 
                 return MontarDivergenciaPayload(divComp, lancs, rotulo, ehAuditor, normVisiveis);
             });
@@ -207,27 +216,6 @@ public static class PainelEndpoints
                 cache.Set(chave, agora, ThrottleAudit + TimeSpan.FromMinutes(1));
                 return Results.NoContent();
             });
-    }
-
-    private static SecaoDados SecaoDadosDe(Secao s) => new()
-    {
-        Descricao = s.Descricao,
-        Supervisor = s.Supervisor,
-        Gerencia = s.Gerencia,
-        Diretoria = s.Diretoria
-    };
-
-    // "Gerência — <nome>" etc., priorizando o nível mais alto em que a pessoa aparece.
-    private static string? RotuloDe(IEnumerable<SecaoDados> secoes, string pessoaNorm)
-    {
-        var lista = secoes.ToList();
-        foreach (var s in lista)
-            if (s.NormDiretoria == pessoaNorm) return "Diretoria — " + s.Diretoria;
-        foreach (var s in lista)
-            if (s.NormGerencia == pessoaNorm) return "Gerência — " + s.Gerencia;
-        foreach (var s in lista)
-            if (s.NormSupervisor == pessoaNorm) return "Supervisão — " + s.Supervisor;
-        return null;
     }
 
     private static object MontarPayload(Competencia comp, List<Secao> secoesVisiveis, List<Lancamento> lancs,

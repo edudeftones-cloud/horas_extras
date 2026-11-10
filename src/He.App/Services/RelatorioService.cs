@@ -54,7 +54,7 @@ public sealed class RelatorioDto
 
 /// Catálogo e relatório por gestor (spec §9). Linhas = pessoas-líder derivadas das
 /// `Secao` da competência; status da matriz com critério de "acessou" do Sessao.
-public sealed class RelatorioService(HeStore store)
+public sealed class RelatorioService(HeStore store, AcessoStore acessos, AcessoService acesso)
 {
     /// Pessoas-líder (DISTINCT de NormSupervisor/NormGerencia/NormDiretoria não vazios)
     /// com níveis, seções lideradas e rótulo de área — compartilhado com /api/admin/pessoas.
@@ -127,7 +127,7 @@ public sealed class RelatorioService(HeStore store)
         var vinculos = await store.ListarVinculosAsync();
         var tentativas = await store.EventosLoginDesdeAsync(comp.ImportadaEm);
 
-        var catalogo = CatalogoDe(secoes);
+        var catalogo = CatalogoComAcessos(secoes, await acessos.FontesAsync(), acesso.Hoje());
         var vinculoPorNorm = vinculos
             .Where(v => v.NormNome.Length > 0)
             .GroupBy(v => v.NormNome, StringComparer.Ordinal)
@@ -205,6 +205,42 @@ public sealed class RelatorioService(HeStore store)
                 .ThenBy(l => l.NormNome, StringComparer.Ordinal)
                 .ToList()
         };
+    }
+
+    /// Catálogo do mapa mensal + titulares da base do RH + acessos temporários vigentes. As
+    /// seções de cada pessoa = seções da competência dentro do escopo efetivo (mesma regra do
+    /// painel), então extras e nº de seções batem com o que a pessoa enxerga.
+    internal static List<PessoaCatalogo> CatalogoComAcessos(List<Secao> secoes, FontesEscopo fontes, DateOnly hoje)
+    {
+        var dados = secoes.Select(AcessoService.SecaoDadosDe).ToList();
+        var porNorm = CatalogoDe(secoes).ToDictionary(p => p.NormNome, StringComparer.Ordinal);
+        var titulares = fontes.Titulares.Where(t => !t.Excluido).ToList();
+        var temporarios = fontes.Acessos.Where(a => a.Vigente(hoje)).ToList();
+        var extras = titulares.Select(t => (t.NormNome, t.Nome))
+            .Concat(temporarios.Select(a => (a.NormNome, a.Nome)))
+            .Select(x => x.NormNome).Distinct(StringComparer.Ordinal);
+
+        foreach (var norm in porNorm.Keys.Union(extras, StringComparer.Ordinal).ToList())
+        {
+            var escopo = EscopoService.Calcular(dados, norm, fontes, hoje);
+            var set = secoes.Where(s => escopo.Contem(s.NormDescricao)).Select(s => s.NormDescricao)
+                .ToHashSet(StringComparer.Ordinal);
+            porNorm.TryGetValue(norm, out var doMapa);
+            var niveis = new List<string>(doMapa?.Niveis ?? new List<string>());
+            if (titulares.Any(t => t.NormNome == norm)) niveis.Add("Titular (RH)");
+            if (temporarios.Any(a => a.NormNome == norm)) niveis.Add("Temporário");
+            porNorm[norm] = new PessoaCatalogo
+            {
+                NormNome = norm,
+                Nome = doMapa?.Nome
+                       ?? titulares.FirstOrDefault(t => t.NormNome == norm)?.Nome
+                       ?? temporarios.First(a => a.NormNome == norm).Nome,
+                Niveis = niveis,
+                Area = doMapa?.Area ?? escopo.Rotulo,
+                Secoes = set
+            };
+        }
+        return porNorm.Values.OrderBy(p => p.NormNome, StringComparer.Ordinal).ToList();
     }
 
     private static int OrdemDe(RelatorioLinhaDto l) => l.Status switch

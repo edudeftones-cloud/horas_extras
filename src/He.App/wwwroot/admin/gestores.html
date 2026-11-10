@@ -20,7 +20,7 @@
       <div class="hd-titles">
         <div class="hd-eyebrow">Horas Extras · Gestão de Pessoas</div>
         <h1>Vínculo de gestores</h1>
-        <div class="hd-period" id="hd-period">Associe cada pessoa-líder ao seu usuário no diretório (AD).</div>
+        <div class="hd-period" id="hd-period">Quem vê o painel: gestores do mapa mensal, titulares da base do RH e acessos temporários.</div>
       </div>
     </div>
     <div class="hd-user"><div id="me"></div></div>
@@ -44,7 +44,11 @@
       <select id="comp"></select>
     </div>
     <div class="note" id="tool-note">Sem competência selecionada.</div>
-    <div class="acts"><button id="recarregar" class="btn" type="button">Recarregar</button></div>
+    <div class="acts">
+      <button id="sugerir" class="btn" type="button">Sugerir contas AD</button>
+      <button id="novo-acesso" class="btn primary" type="button">Adicionar acesso</button>
+      <button id="recarregar" class="btn" type="button">Recarregar</button>
+    </div>
   </div>
 
   <div class="card">
@@ -56,6 +60,7 @@
         <caption class="sr-only">Pessoas-líder e vínculo com o diretório (AD)</caption>
         <thead><tr>
           <th scope="col">Pessoa</th>
+          <th scope="col">Origem</th>
           <th scope="col">Níveis</th>
           <th class="num" scope="col">Seções</th>
           <th scope="col">Vínculo (AD)</th>
@@ -67,6 +72,96 @@
     </div>
     <div id="vazio" class="cards-empty" hidden></div>
   </div>
+
+  <div class="card mt-5">
+    <h3>Acessos temporários</h3>
+    <div class="hint">Concedidos pelo admin (substituição de férias, encarregado pontual). Com data de fim, o acesso
+      termina sozinho às 00:00 do dia seguinte (UTC−4). Excluir corta o acesso na hora.</div>
+    <div class="scrollx" tabindex="0" role="region" aria-label="Tabela de acessos temporários">
+      <table class="adm-table">
+        <caption class="sr-only">Acessos temporários concedidos</caption>
+        <thead><tr>
+          <th scope="col">Pessoa</th>
+          <th scope="col">Seções</th>
+          <th scope="col">Válido até</th>
+          <th scope="col">Motivo</th>
+          <th scope="col">Situação</th>
+          <th scope="col">Ações</th>
+        </tr></thead>
+        <tbody id="acTb"></tbody>
+      </table>
+    </div>
+    <div id="acVazio" class="cards-empty" hidden></div>
+  </div>
+
+  <dialog id="dlg-sug" class="drawer drawer-lg" aria-labelledby="sug-title">
+    <div class="drawer-head">
+      <div>
+        <h3 id="sug-title">Sugerir contas AD</h3>
+        <div class="who">Pessoas sem vínculo. Só o nome idêntico vem marcado; confira antes de confirmar.</div>
+      </div>
+      <button id="sug-fechar" class="btn ghost" type="button">Fechar ✕</button>
+    </div>
+    <div id="sug-msg" class="aviso" role="status" aria-live="polite" hidden></div>
+    <div class="scrollx">
+      <table class="adm-table">
+        <caption class="sr-only">Sugestões de vínculo</caption>
+        <thead><tr>
+          <th scope="col">Vincular</th>
+          <th scope="col">Pessoa</th>
+          <th scope="col">Conta AD sugerida</th>
+        </tr></thead>
+        <tbody id="sugTb"></tbody>
+      </table>
+    </div>
+    <div class="frm-actions">
+      <span class="hint-form" id="sug-resumo"></span>
+      <button id="sug-confirmar" class="btn primary" type="button" disabled>Confirmar selecionados</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-acesso" class="drawer drawer-lg" aria-labelledby="ac-title">
+    <div class="drawer-head">
+      <div>
+        <h3 id="ac-title">Adicionar acesso</h3>
+        <div class="who">Ex.: substituto nas férias do titular. O titular continua vendo normalmente.</div>
+      </div>
+      <button id="ac-fechar" class="btn ghost" type="button">Fechar ✕</button>
+    </div>
+    <form id="ac-frm" novalidate>
+      <div class="field">
+        <label for="ac-q">Pessoa (conta AD)</label>
+        <div class="searchrow">
+          <input id="ac-q" type="search" placeholder="Buscar no diretório — ao menos 3 caracteres…" autocomplete="off">
+          <button id="ac-buscar" class="btn" type="button">Buscar</button>
+        </div>
+        <div id="ac-cands" class="cands"></div>
+        <div id="ac-pessoa" class="hint2">Nenhuma pessoa selecionada.</div>
+      </div>
+      <div class="field">
+        <label for="ac-filtro">Seções</label>
+        <input id="ac-filtro" type="search" placeholder="Filtrar seções…" autocomplete="off">
+        <div id="ac-secoes" class="secoes-lista" role="group" aria-label="Seções do acesso"></div>
+        <label class="chk"><input id="ac-sub" type="checkbox"> Incluir seções subordinadas</label>
+      </div>
+      <div class="frm-grid">
+        <div class="field">
+          <label for="ac-ate">Válido até (opcional)</label>
+          <input id="ac-ate" type="date">
+          <div class="hint2">Em branco: vale até alguém excluir.</div>
+        </div>
+        <div class="field">
+          <label for="ac-motivo">Motivo</label>
+          <input id="ac-motivo" type="text" maxlength="200" placeholder="Ex.: Substitui Fulana nas férias">
+        </div>
+      </div>
+      <div id="ac-msg" class="aviso" role="alert" hidden></div>
+      <div class="frm-actions">
+        <span class="hint-form">Fica registrado na auditoria.</span>
+        <button id="ac-salvar" class="btn primary" type="submit">Conceder acesso</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
     <div class="drawer-head">
@@ -88,5 +183,6 @@
 <footer>Acesso restrito à auditoria · Horas Extras</footer>
 <script src="admin.js"></script>
 <script src="gestores.js" defer></script>
+<script src="acessos.js" defer></script>
 </body>
 </html>

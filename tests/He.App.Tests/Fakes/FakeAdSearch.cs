@@ -20,4 +20,13 @@ public sealed class FakeAdSearch : IAdSearch
             throw new TimeoutException("DC indisponível (simulado).");
         return Task.FromResult(Resultados);
     }
+
+    public List<AdCandidato> Usuarios { get; } = new();
+
+    public Task<List<AdCandidato>> ListarUsuariosAtivosAsync()
+    {
+        if (Falhar)
+            throw new TimeoutException("DC indisponível (simulado).");
+        return Task.FromResult(Usuarios);
+    }
 }

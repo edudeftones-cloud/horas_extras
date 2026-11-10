@@ -30,6 +30,8 @@ Levantado das entidades persistidas (verificável em `src/He.App/Domain/Modelos.
 | Extrato de folha | matrícula, nome, função, seção, evento, horas, valor | conferir o apurado contra a folha |
 | Relatório de divergências | matrícula, nome, função, seção, data, turno, horário de jornada, batidas, tipo de divergência | identificar divergência de jornada (CLT) |
 | Active Directory | `sAMAccountName`, nome de exibição, `objectSid`, grupos | autenticar e definir o escopo de acesso do gestor |
+| Base de gestores do RH (`BASE_GESTOR`) | matrícula, nome, função de confiança, seção, situação (ex.: férias) | definir quem é titular de função de confiança e o escopo hierárquico de acesso ao painel |
+| Acessos temporários (admin) | nome, seções, motivo, data de fim, quem concedeu | liberar acesso a substituto (férias, licença) com prazo e trilha |
 | Uso do painel | usuário, data/hora, página, recorte consultado | trilha de acesso |
 | Operações administrativas | usuário, data/hora, ação, detalhe | trilha de auditoria |
 
@@ -84,6 +86,10 @@ colaborador, Fase 5 da remediação).
   permanece, porque é o que sustenta o indicador.
 - **Remove** o vínculo com a conta AD (nome de exibição, `objectSid`, SAM), inclusive
   quando a anonimização é pedida por matrícula.
+- **Remove** a linha da pessoa na base de gestores do RH (`Titulares`) e os acessos
+  temporários concedidos a ela (`AcessosManuais`). Se uma BASE_GESTOR reimportada depois
+  ainda listar a pessoa como titular, ela volta: é dado novo enviado pelo RH, e o pedido de
+  eliminação precisa ser repassado ao RH para não reaparecer.
 - **Pseudonimiza** a trilha de acesso (`EventoAcesso`) por inteiro — SAM e nome de
   exibição. O SAM do AD costuma ser `nome.sobrenome`, então mantê-lo deixaria a pessoa
   identificada justamente nos registros de uso do painel.

@@ -125,6 +125,9 @@ builder.Services.AddSingleton<PragmaConnectionInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlite(connStr).AddInterceptors(sp.GetRequiredService<PragmaConnectionInterceptor>()));
 builder.Services.AddScoped<HeStore>();
+builder.Services.AddScoped<AcessoStore>();
+builder.Services.AddScoped<AcessoService>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ImportacaoService>();
 builder.Services.AddScoped<FolhaImportacaoService>();
 builder.Services.AddScoped<DivergenciaImportacaoService>();
@@ -247,6 +250,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await db.Database.EnsureCreatedAsync();
     await SchemaFolha.GarantirAsync(db);
     await SchemaDivergencia.GarantirAsync(db);
+    await SchemaAcessos.GarantirAsync(db);
 }
 
 // Ordem de segurança: allowlist (anti-DNS-rebinding) é o primeiro middleware; os forwarded
@@ -337,6 +341,7 @@ app.UseAuthorization();
 AuthEndpoints.Map(app);
 PainelEndpoints.Map(app);
 AdminEndpoints.Map(app);
+AcessosEndpoints.Map(app);
 DadosPessoaisEndpoints.Map(app);
 
 var incluirDetalhes = app.Environment.IsDevelopment();
