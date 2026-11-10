@@ -47,44 +47,19 @@ public static class AuthEndpoints
                 }
                 catch (Exception ex)
                 {
-                    // Infraestrutura (DC/timeout/TLS) — nunca 401 e NÃO incrementa o lockout.
-                    // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true EM DEVELOPMENT.
-                    lf.CreateLogger("AuthEndpoints").LogError(ex, "Falha de infraestrutura no /api/login");
-                    var detalhe = env.IsDevelopment() && cfg.GetValue("Diagnostico:ExporErros", false)
-                        ? ex.ToString()
-                        : null;
-                    return Results.Json(new { erro = "Serviço indisponível.", detalhe }, statusCode: 503);
+                    return ErroInfraestrutura(lf, env, cfg, ex);
                 }
 
                 if (u == null)
                 {
-                    cache.Set(chave, falhas + 1, JanelaLockout);
-                    cache.Set(chaveUsuario, cache.Get<int>(chaveUsuario) + 1, JanelaLockout);
+                    RegistrarFalha(cache, chave, chaveUsuario, falhas);
                     await TrilhaAsync(store, LdapLoginService.SamDe(d.Usuario), "", "tentativa");
                     return Results.Json(new { erro = "Usuário ou senha inválidos." }, statusCode: 401);
                 }
 
                 cache.Remove(chave);
                 cache.Remove(chaveUsuario);
-
-                var auditor = EhAuditor(u.Grupos, cfg);
-                var claims = new List<Claim>
-                {
-                    new(ClaimTypes.Name, u.Sam),
-                    new(ClaimTypes.GivenName, u.DisplayName),
-                    new(ClaimTypes.PrimarySid, u.Sid),
-                };
-                // Claim de conveniência (UX); a autorização de auditor é sempre revalidada.
-                if (auditor) claims.Add(new Claim(ClaimTypes.Role, "Auditor"));
-
-                // Marca o instante do login dentro do ticket: o sliding refresh do cookie
-                // reseta IssuedUtc, então o teto absoluto de 8h usa este carimbo.
-                claims.Add(new Claim("he:autenticadoEm", DateTimeOffset.UtcNow.ToString("O")));
-
-                var id = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-                await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id));
-                await TrilhaAsync(store, u.Sam, u.DisplayName, "login");
-                return Results.Ok(new { papel = auditor ? "auditor" : "gestor" });
+                return await EntrarAsync(ctx, store, cfg, u);
             })
             .AllowAnonymous()
             .RequireRateLimiting("login");
@@ -101,6 +76,46 @@ public static class AuthEndpoints
 
     private static string ChaveLockoutUsuario(string usuario)
         => "lockuser:" + LdapLoginService.SamDe(usuario);
+
+    private static void RegistrarFalha(IMemoryCache cache, string chave, string chaveUsuario, int falhasIp)
+    {
+        cache.Set(chave, falhasIp + 1, JanelaLockout);
+        cache.Set(chaveUsuario, cache.Get<int>(chaveUsuario) + 1, JanelaLockout);
+    }
+
+    // Infraestrutura (DC/timeout/TLS) — nunca 401 e NÃO incrementa o lockout.
+    // Diagnóstico exposto apenas quando Diagnostico:ExporErros=true EM DEVELOPMENT.
+    private static IResult ErroInfraestrutura(ILoggerFactory lf, IWebHostEnvironment env, IConfiguration cfg,
+        Exception ex)
+    {
+        lf.CreateLogger("AuthEndpoints").LogError(ex, "Falha de infraestrutura no /api/login");
+        var detalhe = env.IsDevelopment() && cfg.GetValue("Diagnostico:ExporErros", false)
+            ? ex.ToString()
+            : null;
+        return Results.Json(new { erro = "Serviço indisponível.", detalhe }, statusCode: 503);
+    }
+
+    private static async Task<IResult> EntrarAsync(HttpContext ctx, HeStore store, IConfiguration cfg, UsuarioAd u)
+    {
+        var auditor = EhAuditor(u.Grupos, cfg);
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.Name, u.Sam),
+            new(ClaimTypes.GivenName, u.DisplayName),
+            new(ClaimTypes.PrimarySid, u.Sid),
+        };
+        // Claim de conveniência (UX); a autorização de auditor é sempre revalidada.
+        if (auditor) claims.Add(new Claim(ClaimTypes.Role, "Auditor"));
+
+        // Marca o instante do login dentro do ticket: o sliding refresh do cookie
+        // reseta IssuedUtc, então o teto absoluto de 8h usa este carimbo.
+        claims.Add(new Claim("he:autenticadoEm", DateTimeOffset.UtcNow.ToString("O")));
+
+        var id = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id));
+        await TrilhaAsync(store, u.Sam, u.DisplayName, "login");
+        return Results.Ok(new { papel = auditor ? "auditor" : "gestor" });
+    }
 
     private static bool EhAuditor(List<string> grupos, IConfiguration cfg)
     {

@@ -309,7 +309,7 @@ public static class AdminEndpoints
             var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
-            if (await ValidarPacoteXlsxAsync(upload) is { } errPacote)
+            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
                 return Results.Json(new { erro = errPacote }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
@@ -470,7 +470,7 @@ public static class AdminEndpoints
             var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
-            if (await ValidarPacoteXlsxAsync(upload) is { } errPacote)
+            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
                 return Results.Json(new { erro = errPacote }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
@@ -527,7 +527,7 @@ public static class AdminEndpoints
             var errMagic = await ValidarMagicBytesAsync(upload);
             if (errMagic is not null)
                 return Results.Json(new { erro = errMagic }, statusCode: 400);
-            if (await ValidarPacoteXlsxAsync(upload) is { } errPacote)
+            if (await ValidadorPacoteXlsx.ValidarAsync(upload) is { } errPacote)
                 return Results.Json(new { erro = errPacote }, statusCode: 400);
             if (UploadEstourou(cache, cu.Sam))
                 return Results.StatusCode(429);
@@ -604,7 +604,7 @@ public static class AdminEndpoints
                     resultados.Add(new { arquivo = arq.FileName, tipo = "Erro", erro = "Arquivo excede 50 MB." });
                     continue;
                 }
-                if (await ValidarPacoteXlsxAsync(arq) is { } errPacote)
+                if (await ValidadorPacoteXlsx.ValidarAsync(arq) is { } errPacote)
                 {
                     resultados.Add(new { arquivo = arq.FileName, tipo = "Erro", erro = errPacote });
                     continue;
@@ -898,15 +898,6 @@ public static class AdminEndpoints
 
     private static readonly byte[] ZipMagic = { 0x50, 0x4B, 0x03, 0x04 };
 
-    // Limites contra zip bomb: o total declarado no diretório central e a razão de compressão
-    // por entrada. Um .xlsx real comprime algo perto de 5-20x; 100x já é anomalia.
-    internal const long MaxDescomprimidoBytes = 200_000_000;
-    internal const long MaxRazaoCompressao = 100;
-    private const string ErroDescomprimidoExcedido =
-        "Arquivo excede o limite de 200 MB descompactado.";
-    private const string ErroRazaoCompressao =
-        "Arquivo rejeitado: taxa de compressão suspeita no conteúdo descompactado.";
-
     internal static string? ValidarArquivo(IFormFile? arquivo)
     {
         if (arquivo is null || arquivo.Length == 0)
@@ -955,48 +946,6 @@ public static class AdminEndpoints
         j.Contagem++;
         cache.Set(chave, j, janela + TimeSpan.FromMinutes(5));
         return false;
-    }
-
-    // Lê só o diretório central (sem descomprimir o conteúdo): síncrono por natureza, o Task
-    // existe para casar com as chamadas async de validação de magic bytes.
-    internal static Task<string?> ValidarPacoteXlsxAsync(IFormFile arquivo)
-        => Task.FromResult(ValidarPacoteXlsx(arquivo));
-
-    private static string? ValidarPacoteXlsx(IFormFile arquivo)
-    {
-        using var fluxo = arquivo.OpenReadStream();
-        try
-        {
-            using var pacote = new System.IO.Compression.ZipArchive(
-                fluxo, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true);
-            return VerificarEntradasZip(pacote.Entries);
-        }
-        catch (InvalidDataException)
-        {
-            return "Arquivo não é um .xlsx válido (estrutura ZIP corrompida).";
-        }
-    }
-
-    private static string? VerificarEntradasZip(IEnumerable<System.IO.Compression.ZipArchiveEntry> entradas)
-    {
-        long totalDescomprimido = 0;
-        foreach (var entrada in entradas)
-        {
-            totalDescomprimido += entrada.Length;
-            if (totalDescomprimido > MaxDescomprimidoBytes)
-                return ErroDescomprimidoExcedido;
-            if (RazaoCompressaoAbsurda(entrada))
-                return ErroRazaoCompressao;
-        }
-        return null;
-    }
-
-    private static bool RazaoCompressaoAbsurda(System.IO.Compression.ZipArchiveEntry entrada)
-    {
-        // Entrada que declara bytes descomprimidos sem nenhum byte comprimido não é válida.
-        if (entrada.CompressedLength == 0)
-            return entrada.Length > 0;
-        return entrada.Length / entrada.CompressedLength > MaxRazaoCompressao;
     }
 
     internal static async Task<IResult?> ValidarAntiforgery(IAntiforgery af, HttpContext ctx)

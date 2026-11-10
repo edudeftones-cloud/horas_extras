@@ -120,7 +120,7 @@ builder.Services.AddMemoryCache();
 
 // Limite por IP no login (janela fixa de 1 min). Protege contra varredura de contas a partir de
 // um mesmo IP; o lockout por conta (AuthEndpoints) cobre a força bruta sobre um usuário.
-var limiteLoginPorIp = ConfigSeguro.Inteiro(builder.Configuration, 20, 1, out var avisoLimiteLogin,
+var limiteLoginPorIp = ConfigSeguro.Inteiro(builder.Configuration, 60, 1, out var avisoLimiteLogin,
     "Auth:Login:LimitePorIpPorMinuto");
 builder.Services.AddRateLimiter(o =>
 {
@@ -210,6 +210,10 @@ if (logAvisoRetencao is not null)
     app.Logger.LogWarning("Configuração de log corrigida: {Aviso}", logAvisoRetencao);
 if (avisoLimiteLogin is not null)
     app.Logger.LogWarning("Configuração de login corrigida: {Aviso}", avisoLimiteLogin);
+// Sem proxy confiável o RemoteIpAddress é sempre o IP do Traefik: o limite por IP vira global.
+if (proxyIp is null && proxyNet is null)
+    app.Logger.LogWarning("limite de login por IP é global sem ForwardedHeaders configurado "
+        + "(defina ForwardedHeaders:KnownNetwork com a sub-rede do Traefik).");
 if (!logEmArquivo)
     app.Logger.LogWarning("Log em arquivo desligado ({LogsDir}): {Erro}", logsDir, logErroDir);
 

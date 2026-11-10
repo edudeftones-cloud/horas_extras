@@ -96,7 +96,8 @@ public class PainelApiTests
     [Fact]
     public async Task Login_21_tentativas_do_mesmo_ip_com_usuarios_diferentes_da_429()
     {
-        using var host = await CriarAsync(configFake: f => f.Ok = false);
+        using var host = await CriarAsync(configFake: f => f.Ok = false,
+            config: new Dictionary<string, string?> { ["Auth:Login:LimitePorIpPorMinuto"] = "20" });
         using var c = new Cliente(host.Factory);
 
         for (var i = 0; i < 20; i++)

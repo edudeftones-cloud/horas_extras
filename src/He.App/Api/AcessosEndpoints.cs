@@ -72,7 +72,7 @@ public static class AcessosEndpoints
             return Results.Json(new { erro = errArq }, statusCode: 400);
         if (await AdminEndpoints.ValidarMagicBytesAsync(arquivo!) is { } errMagic)
             return Results.Json(new { erro = errMagic }, statusCode: 400);
-        if (await AdminEndpoints.ValidarPacoteXlsxAsync(arquivo!) is { } errPacote)
+        if (await ValidadorPacoteXlsx.ValidarAsync(arquivo!) is { } errPacote)
             return Results.Json(new { erro = errPacote }, statusCode: 400);
         if (AdminEndpoints.UploadEstourou(cache, cu.Sam))
             return Results.StatusCode(429);

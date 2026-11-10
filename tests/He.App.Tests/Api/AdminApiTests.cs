@@ -965,6 +965,23 @@ public class AdminApiTests
         Assert.Contains("descompactado", doc.RootElement.GetProperty("erro").GetString());
     }
 
+    [Fact]
+    public async Task Upload_que_nao_e_zip_apos_magic_bytes_e_400()
+    {
+        using var host = await CriarAsync();
+        // Começa com PK (passa no magic bytes), mas não é um diretório central ZIP válido.
+        var falso = new byte[] { 0x50, 0x4B, 0x03, 0x04, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 };
+
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", falso);
+        Assert.Equal(400, (int)r.StatusCode);
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        Assert.Equal("Arquivo não é um .xlsx válido (estrutura ZIP corrompida).",
+            doc.RootElement.GetProperty("erro").GetString());
+    }
+
     private static byte[] ComEntradaDeZeros(byte[] xlsx, int tamanho)
     {
         using var ms = new MemoryStream();
