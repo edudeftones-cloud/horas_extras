@@ -21,7 +21,7 @@ public class SchemaAcessosTests
     };
 
     [Fact]
-    public async Task Ddl_recategoriza_legado_pelo_texto_bruto_sem_tocar_excluido_e_e_idempotente()
+    public async Task Ddl_recategoriza_legado_pelo_texto_bruto_e_e_idempotente()
     {
         await using var conn = new SqliteConnection("Data Source=:memory:");
         await conn.OpenAsync();
@@ -39,8 +39,8 @@ public class SchemaAcessosTests
         var primeira = await Ler(db);
         Assert.Equal(
             new[] { ("000001", "Afastado", true), ("000002", "Ativo", false), ("000003", "Desligado", true),
-                    ("000004", "Desligado", false), ("000005", "Afastado", false), ("000006", "", false),
-                    ("000007", "Desligado", false), ("000008", "Desligado", false) },
+                    ("000004", "Desligado", true), ("000005", "Afastado", false), ("000006", "", false),
+                    ("000007", "Desligado", true), ("000008", "Desligado", true) },
             primeira);
 
         await SchemaAcessos.GarantirAsync(db);
