@@ -79,7 +79,7 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
         return res;
     }
 
-    private static string? ErroDePeriodo(DivergenciaDados dados, DateOnly inicio, DateOnly fim)
+    internal static string? ErroDePeriodo(DivergenciaDados dados, DateOnly inicio, DateOnly fim)
     {
         var sobrepoe = dados.PeriodoInicio <= fim && dados.PeriodoFim >= inicio;
         if (sobrepoe) return null;
