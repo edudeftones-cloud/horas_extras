@@ -67,7 +67,6 @@ jobs:
     name: Scan da imagem (Trivy)
     runs-on: ubuntu-latest
     needs: dotnet
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Build da imagem
@@ -76,6 +75,6 @@ jobs:
         with:
           image-ref: he-painel:ci
           format: table
-          severity: HIGH,CRITICAL
-          exit-code: '0'
+          severity: CRITICAL
+          exit-code: '1'
           ignore-unfixed: true

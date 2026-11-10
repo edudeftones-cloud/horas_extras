@@ -149,6 +149,13 @@ Instalação feita via API do EasyPanel (v2.33.2). Configuração final:
 
 Validação: `/health/ready` = Healthy (sqlite + ldap); páginas 200; CSP/headers presentes.
 
+### Deploy de nova versão
+
+- O deploy no EasyPanel é **manual** (não há publicação automática a partir do CI).
+- Só fazer o deploy **depois que o CI estiver verde no commit** que será publicado
+  (jobs `dotnet`, `e2e`, `secrets` e `image-scan`). Se o scan de imagem acusar CRITICAL, o
+  job falha e o deploy não deve ser feito até a correção.
+
 ## 12. LDAPS no Linux (armadilhas resolvidas)
 
 `System.DirectoryServices.Protocols` no Linux usa a **libldap nativa (OpenLDAP)**, o que exige:
