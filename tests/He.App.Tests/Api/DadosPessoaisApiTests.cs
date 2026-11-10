@@ -120,6 +120,35 @@ public class DadosPessoaisApiTests
         Assert.NotEmpty(root.GetProperty("eventosAcesso").EnumerateArray());
     }
 
+    // Pessoa que só aparece na folha (sem lançamento de extra): o export por chapa também
+    // precisa achar o vínculo AD pelo nome gravado na folha.
+    [Fact]
+    public async Task Export_por_chapa_de_pessoa_so_na_folha_traz_vinculo_AD()
+    {
+        using var host = await CriarAsync();
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<HeStore>().SubstituirFolhaAsync(new FolhaDados
+            {
+                Nome = "09/2026", Ano = 2026, Mes = 9,
+                Lancamentos =
+                {
+                    new FolhaLancamentoDados { Chapa = "000202", Nome = "SO FOLHA", Funcao = "F",
+                        Secao = "SETOR UM", Evento = "HE60", Horas = 1m, Valor = 10m },
+                },
+            }, "admin");
+            await scope.ServiceProvider.GetRequiredService<HeStore>()
+                .VincularAsync(Sid, Sam, "So Folha", Texto.Norm("SO FOLHA"), "admin");
+        }
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync("/api/admin/dados/exportar?chapa=000202");
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        Assert.Single(doc.RootElement.GetProperty("vinculos").EnumerateArray());
+    }
+
     // Homonimos: o vinculo AD casa por NOME, nao por matricula. Entregar o conjunto inteiro
     // devolveria o historico de outra pessoa a quem pediu o seu.
     [Fact]

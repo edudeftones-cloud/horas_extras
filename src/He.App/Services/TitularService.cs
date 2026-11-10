@@ -44,16 +44,19 @@ public sealed class TitularService(AppDbContext db)
     {
         var grafias = await GrafiasDaChaveAsync(new HashSet<string>(StringComparer.Ordinal) { Texto.ChaveChapa(c) }, ct);
 
-        var nomes = grafias.Count == 0
+        // Nomes das três tabelas (não só dos lançamentos): pessoa que só aparece na folha ou só
+        // nas divergências também precisa ter o vínculo AD achado pela matrícula.
+        var normDaChapa = grafias.Count == 0
             ? new List<string>()
-            : await db.Lancamentos.Where(l => grafias.Contains(l.Chapa)).Select(l => l.Nome).Distinct().ToListAsync(ct);
+            : (await ParesChapaNomeAsync(ct))
+                .Where(x => grafias.Contains(x.Chapa, StringComparer.Ordinal))
+                .Select(x => Texto.Norm(x.Nome)).Where(n => n.Length > 0)
+                .Distinct(StringComparer.Ordinal).ToList();
 
         // O vínculo AD também precisa ser achado pela via matrícula. Sem isto, anonimizar
         // por chapa deixava DisplayNameAD/ObjectSid/SAM intactos — a pessoa seguia
         // totalmente identificada — e o export por chapa saía sem as seções de vínculo,
         // evento de acesso e auditoria, violando o direito de acesso.
-        var normDaChapa = nomes.Select(Texto.Norm).Where(n => n.Length > 0)
-            .Distinct(StringComparer.Ordinal).ToList();
         var vinculosDaChapa = normDaChapa.Count == 0
             ? new List<Vinculo>()
             : await db.Vinculos.Where(v => normDaChapa.Contains(v.NormNome))
