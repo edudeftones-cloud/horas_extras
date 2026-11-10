@@ -94,7 +94,7 @@
 
   function renderRes(r) {
     var html = '<h3>Resultado da importação</h3>';
-    html += '<div class="off" style="margin-bottom:var(--sp-3)">Abas detectadas: <b>' + (r.abasDetectadas || []).join(', ') + '</b></div>';
+    html += '<div class="off" style="margin-bottom:var(--sp-3)">Abas detectadas: <b>' + esc((r.abasDetectadas || []).join(', ')) + '</b></div>';
     html += renderExtrasCard(r.extras);
     html += renderFolhaCard(r.folha);
     html += renderDivCard(r.divergencias);
@@ -153,9 +153,9 @@
       tb.innerHTML = lista.map(c =>
         '<tr>' +
           '<td><span class="pessoa">' + esc(c.nome) + '</span></td>' +
-          '<td class="mono">' + fmtData(c.periodoInicio) + ' a ' + fmtData(c.periodoFim) + '</td>' +
+          '<td class="mono">' + esc(fmtData(c.periodoInicio)) + ' a ' + esc(fmtData(c.periodoFim)) + '</td>' +
           '<td>' + (c.ativa ? '<span class="st ok">Ativa</span>' : '<span class="st off">Inativa</span>') + '</td>' +
-          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir="' + c.id + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
+          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir="' + esc(c.id) + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
         '</tr>').join('');
     } catch (e) { /* silencioso */ }
   }
@@ -183,8 +183,8 @@
       $('folhaTb').innerHTML = lista.map(c =>
         '<tr>' +
           '<td><span class="pessoa">' + esc(c.nome) + '</span></td>' +
-          '<td class="mono">' + fmtDataHora(c.importadaEm) + '</td>' +
-          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir-folha="' + c.id + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
+          '<td class="mono">' + esc(fmtDataHora(c.importadaEm)) + '</td>' +
+          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir-folha="' + esc(c.id) + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
         '</tr>').join('');
     } catch (e) { /* silencioso */ }
   }
@@ -211,9 +211,9 @@
       $('divVazio').innerHTML = lista.length ? '' : '<b>Nenhuma divergência importada.</b>';
       $('divTbAdmin').innerHTML = lista.map(c =>
         '<tr>' +
-          '<td><span class="pessoa">' + esc(c.nome) + '</span><br><span class="cell-sub mono">' + fmtData(c.periodoInicio) + ' a ' + fmtData(c.periodoFim) + '</span></td>' +
-          '<td class="mono">' + fmtDataHora(c.importadaEm) + '</td>' +
-          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir-div="' + c.id + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
+          '<td><span class="pessoa">' + esc(c.nome) + '</span><br><span class="cell-sub mono">' + esc(fmtData(c.periodoInicio)) + ' a ' + esc(fmtData(c.periodoFim)) + '</span></td>' +
+          '<td class="mono">' + esc(fmtDataHora(c.importadaEm)) + '</td>' +
+          '<td><div class="acts"><button type="button" class="btn danger mini" data-excluir-div="' + esc(c.id) + '" data-nome="' + esc(c.nome) + '">Excluir</button></div></td>' +
         '</tr>').join('');
     } catch (e) { /* silencioso */ }
   }

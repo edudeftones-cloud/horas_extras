@@ -50,8 +50,8 @@
         '<td class="num' + (l.tentativas ? ' mono' : '') + '" title="Tentativas de acesso (falhas)">' +
           (l.tentativas ? '<strong>' + l.tentativas.toLocaleString('pt-BR') + '</strong>' : '0') + '</td>' +
         '<td class="num mono">' + fmtMin(l.minutosTotal) + '</td>' +
-        '<td class="mono">' + fmtDataHoraCurta(l.primeiroAcesso) + '</td>' +
-        '<td class="mono">' + fmtDataHoraCurta(l.ultimoAcesso) + '</td>' +
+        '<td class="mono">' + esc(fmtDataHoraCurta(l.primeiroAcesso)) + '</td>' +
+        '<td class="mono">' + esc(fmtDataHoraCurta(l.ultimoAcesso)) + '</td>' +
         '<td>' + statDe(l.status) + '</td>' +
       '</tr>';
     }).join('');
@@ -61,8 +61,8 @@
     if (!DADOS) return;
     const c = DADOS.competencia;
     $('rel-head').innerHTML = c
-      ? 'Período de apuração: <b>' + fmtData(c.periodoInicio) + '</b> a <b>' + fmtData(c.periodoFim) + '</b>'
-        + ' · competência importada em <b>' + fmtDataHora(DADOS.janelaDisponibilidade && DADOS.janelaDisponibilidade.importadaEm) + '</b>'
+      ? 'Período de apuração: <b>' + esc(fmtData(c.periodoInicio)) + '</b> a <b>' + esc(fmtData(c.periodoFim)) + '</b>'
+        + ' · competência importada em <b>' + esc(fmtDataHora(DADOS.janelaDisponibilidade && DADOS.janelaDisponibilidade.importadaEm)) + '</b>'
         + (c.nome ? ' · <b>' + esc(c.nome) + '</b>' : '')
       : '';
   }
@@ -70,7 +70,7 @@
   async function carregarCompetencias() {
     const lista = await api('/api/competencias');
     const cur = comp.value;
-    comp.innerHTML = lista.map(c => '<option value="' + c.id + '"' + (c.ativa ? ' data-ativa="1"' : '') + '>' + esc(c.nome) + '</option>').join('')
+    comp.innerHTML = lista.map(c => '<option value="' + esc(c.id) + '"' + (c.ativa ? ' data-ativa="1"' : '') + '>' + esc(c.nome) + '</option>').join('')
       || '<option value="">—</option>';
     if (!lista.length) {
       vazio.hidden = false;
@@ -115,6 +115,12 @@
     window.open(url, '_blank');
   });
 
+  // Célula iniciada por = + - @ TAB ou CR vira fórmula no Excel/Calc; prefixa ' para ficar texto.
+  const seguroCsv = v => {
+    const s = String(v ?? '');
+    return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  };
+
   function exportarCSV() {
     if (!DADOS) { toast('Carregue o relatório antes de exportar.', 'warn'); return; }
     const cab = ['Pessoa', 'Níveis', 'Nº seções', 'Extras (min)', 'Vínculo (sam)', 'Sessões',
@@ -125,7 +131,7 @@
       fmtDataHora(l.primeiroAcesso), fmtDataHora(l.ultimoAcesso), l.status || ''
     ]);
     const csv = '\uFEFF' + [cab, ...linhas]
-      .map(r => r.map(v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)).join(';'))
+      .map(r => r.map(v => { const s = seguroCsv(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';'))
       .join('\r\n');
     const nome = 'relatorio-' + ((DADOS.competencia && DADOS.competencia.nome) || 'competencia').replace(/\//g, '-') + '.csv';
     const a = document.createElement('a');

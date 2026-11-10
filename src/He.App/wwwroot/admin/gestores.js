@@ -59,7 +59,7 @@
   async function carregarCompetencias() {
     const lista = await api('/api/competencias');
     const cur = comp.value;
-    comp.innerHTML = lista.map(c => '<option value="' + c.id + '"' + (c.ativa ? ' data-ativa="1"' : '') + '>' + esc(c.nome) + '</option>').join('')
+    comp.innerHTML = lista.map(c => '<option value="' + esc(c.id) + '"' + (c.ativa ? ' data-ativa="1"' : '') + '>' + esc(c.nome) + '</option>').join('')
       || '<option value="">—</option>';
     // Sem competência ainda: os titulares da base do RH e os acessos temporários continuam
     // listados (precisam ser vinculados ao AD antes da 1ª planilha mensal).

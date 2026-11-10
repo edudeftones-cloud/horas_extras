@@ -227,11 +227,17 @@
     $('evoTcount').textContent = INTL_NUM.format(filtrada.length) + ' colaboradores' + (filtrada.length > 100 ? ' (exibindo 100)' : '');
   }
 
+  // Célula iniciada por = + - @ TAB ou CR vira fórmula no Excel/Calc; prefixa ' para ficar texto.
+  const seguroCsv = v => {
+    const s = String(v ?? '');
+    return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  };
+
   function csv() {
     if (!D) return;
     const cab = ['Chapa', 'Nome', 'Funcao', 'Secao', 'Diretoria', 'Horas', 'Valor'];
     const linhas = (D.colaboradores || []).map(c => [c.chapa, c.nome, c.funcao, c.secao, c.diretoria, String(c.horas).replace('.', ','), String(c.valor).replace('.', ',')]);
-    const txt = '﻿' + [cab, ...linhas].map(l => l.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+    const txt = '﻿' + [cab, ...linhas].map(l => l.map(x => '"' + seguroCsv(x).replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const nome = 'evolucao-mensal-' + (D.selecionadas || []).join('_').replace(/\//g, '-') + '.csv';
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));

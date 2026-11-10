@@ -101,7 +101,7 @@ function preencherCompetencias() {
   const ativa = COMPETENCIAS.find(c => c.ativa) || COMPETENCIAS[0];
   if (!COMPETENCIAS.some(c => String(c.id) === String(compSel))) compSel = String(ativa.id);
   sel.innerHTML = COMPETENCIAS.map(c =>
-    `<option value="${c.id}"${String(c.id) === String(compSel) ? ' selected' : ''}>${esc(c.nome)}${c.ativa ? ' (ativa)' : ''}</option>`
+    `<option value="${esc(c.id)}"${String(c.id) === String(compSel) ? ' selected' : ''}>${esc(c.nome)}${c.ativa ? ' (ativa)' : ''}</option>`
   ).join('');
 }
 
@@ -130,7 +130,7 @@ let aba = 'p1';
 
 function options(sel, vals, placeholder) {
   const cur = sel.value;
-  sel.innerHTML = '<option value="">' + placeholder + '</option>' + vals.map(v => `<option>${v}</option>`).join('');
+  sel.innerHTML = '<option value="">' + placeholder + '</option>' + vals.map(v => `<option>${esc(v)}</option>`).join('');
   if (vals.includes(cur)) sel.value = cur;
 }
 function cascade() {
@@ -434,7 +434,7 @@ function buildDetail(rows) {
     : 'Datas em que o colaborador realizou horas extras';
   $('detBody').innerHTML = list.map((r, i) => `<tr class="static">
     <td class="num"><span class="pos">${i + 1}º</span></td>
-    <td class="mono">${r[1]}/${ano}</td>
+    <td class="mono">${esc(r[1])}/${esc(ano)}</td>
     <td>${esc(r[2])}${WK.has(r[2]) ? ' <span class="pill">Fim de semana</span>' : ''}</td>
     <td class="num mono">${fmtColon(r[3])}</td>
     <td class="num mono"><strong>${fmtHM(r[3])}</strong></td>
