@@ -714,6 +714,71 @@ public class AdminApiTests
         Assert.Contains("Nenhuma aba reconhecida", body);
     }
 
+    // Extras recusado (chapa conflitante) no mesmo envio: as divergências não podem entrar
+    // numa competência que ficou sem os extras correspondentes.
+    [Fact]
+    public async Task Upload_com_extras_recusado_nao_grava_divergencias()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var xlsx = new XlsxBuilder()
+            .ComMapa(("SECAO ALFA", "SUP A", Ger, "DIR A"))
+            .ComExtras(
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "1:00"),
+                ("000001", "JOAO", "F", "SECAO ALFA", "SUP A", Ger, "DIR A", "20/08/2026", "3:00"))
+            .ComDivergencias(DivCabecalho, DivLinha("000001", "JOAO", "SETOR UM"))
+            .Gerar().ToArray();
+
+        var r = await c.ImportarAsync("/api/admin/import", "Setembro/2026", "2026-08-20", "2026-09-19", xlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+        Assert.False(root.GetProperty("extras").GetProperty("sucesso").GetBoolean());
+
+        var div = root.GetProperty("divergencias");
+        Assert.False(div.GetProperty("sucesso").GetBoolean());
+        Assert.Contains("a planilha de extras do mesmo envio foi recusada", div.GetProperty("erro").GetString());
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().ToListAsync());
+    }
+
+    // Divergência de outro período (sem sobreposição com a competência ativa) é recusada.
+    [Fact]
+    public async Task Divergencia_de_periodo_sem_sobreposicao_e_recusada()
+    {
+        using var host = await CriarAsync();
+        await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var linha = new object?[]
+        {
+            "000101", "PAULO", "SETOR UM", "20/10/2026 à 19/11/2026", "17/11/2026",
+            "09:39", "00:15", null, 2,
+        };
+        var xlsx = new XlsxBuilder()
+            .ComDivergencias(DivCabecalho, linha)
+            .Gerar().ToArray();
+
+        var r = await c.UploadAsync("/api/admin/import", xlsx);
+        Assert.Equal(200, (int)r.StatusCode);
+
+        using var doc = Json(await r.Content.ReadAsStringAsync());
+        var div = doc.RootElement.GetProperty("divergencias");
+        Assert.False(div.GetProperty("sucesso").GetBoolean());
+        Assert.Contains("20/10/2026", div.GetProperty("erro").GetString());
+
+        using var scope = host.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().ToListAsync());
+    }
+
     // ----- helpers ---------------------------------------------------------
 
     // Cabeçalho mínimo que o DivergenciaImportador aceita: sem PERIODO ele aborta

@@ -35,6 +35,25 @@ public class PlanilhaImportadorTests
         (chapa, "ADAMOE SILVA DE JESUS", "MAQUEIRO", Sealm, "ANDERSON DA SILVA FERNANDES",
          "JULIANE MACHADO KILIAN SANTOS", "LOURDES SOANE GUIMARAES ALVES", data, horas);
 
+    // Sigla que casa com duas seções do mapa ("UTI - ADULTO" e "UTI - NEONATAL") é ambígua:
+    // não pode escolher uma por ordem de leitura. A linha vai pra seção nova, com aviso.
+    [Fact]
+    public void Sigla_que_casa_com_duas_secoes_nao_casa()
+    {
+        var xlsx = new XlsxBuilder()
+            .ComMapa(("UTI - ADULTO", "SUP A", "GER A", "DIR A"),
+                     ("UTI - NEONATAL", "SUP B", "GER B", "DIR B"))
+            .ComExtras(("000001", "JOAO", "F", "UTI", "SUP C", "GER C", "DIR C", "20/08/2026", "1:00"))
+            .Gerar();
+
+        var r = PlanilhaImportador.Importar(xlsx, "Setembro/2026",
+            new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19));
+
+        Assert.Single(r.Dados.Lancamentos);
+        Assert.Equal("UTI", r.Dados.Lancamentos[0].Secao);
+        Assert.Contains(r.Avisos, a => a.Contains("ambígua"));
+    }
+
     // Linha copiada duas vezes pelo RH: antes as horas entravam em dobro no painel.
     [Fact]
     public void Linha_identica_repetida_entra_uma_vez_com_aviso()

@@ -363,6 +363,7 @@ public static class AdminEndpoints
 
             object? extrasRes = null, folhaRes = null, divRes = null;
             var abasDetectadas = new List<string>();
+            var extrasRecusado = false;
 
             // EXTRAS
             if (tipos.Contains(TipoPlanilha.Extras))
@@ -370,6 +371,7 @@ public static class AdminEndpoints
                 abasDetectadas.Add("EXTRAS");
                 ms.Position = 0;
                 var rE = await impExtras.ImportarAsync(ms, nome, ini, f, cu.Sam);
+                extrasRecusado = !rE.Sucesso;
                 extrasRes = new
                 {
                     sucesso = rE.Sucesso,
@@ -407,11 +409,16 @@ public static class AdminEndpoints
             {
                 abasDetectadas.Add("DIVERGÊNCIAS");
                 var ativa = await store.AtivaAsync();
-                if (ativa is null)
+                if (extrasRecusado)
+                {
+                    divRes = DivergenciaJson(DivergenciaImportacaoService.RecusadaPorExtras());
+                }
+                else if (ativa is null)
                 {
                     divRes = new
                     {
                         sucesso = false,
+                        erro = (string?)null,
                         competencia = (string?)null,
                         lancamentos = 0,
                         colaboradores = 0,
@@ -422,16 +429,8 @@ public static class AdminEndpoints
                 else
                 {
                     ms.Position = 0;
-                    var rD = await impDiv.ImportarAsync(ms, ativa.Id, cu.Sam);
-                    divRes = new
-                    {
-                        sucesso = rD.Sucesso,
-                        competencia = rD.Competencia,
-                        lancamentos = rD.Lancamentos,
-                        colaboradores = rD.Colaboradores,
-                        erros = rD.Erros,
-                        avisos = rD.Avisos,
-                    };
+                    var rD = await impDiv.ImportarAsync(ms, ativa.Id, ativa.PeriodoInicio, ativa.PeriodoFim, cu.Sam);
+                    divRes = DivergenciaJson(rD);
                 }
             }
 
@@ -532,7 +531,7 @@ public static class AdminEndpoints
                 return Results.Json(new { erro = "Nenhuma competência ativa. Importe primeiro a planilha de extras." }, statusCode: 400);
 
             using var stream = upload.OpenReadStream();
-            var res = await imp.ImportarAsync(stream, ativa.Id, cu.Sam);
+            var res = await imp.ImportarAsync(stream, ativa.Id, ativa.PeriodoInicio, ativa.PeriodoFim, cu.Sam);
 
             if (!res.Sucesso)
                 return Results.Json(new { erro = res.Erro ?? "Falha na importação.", erros = res.Erros }, statusCode: 400);
@@ -589,6 +588,7 @@ public static class AdminEndpoints
 
             var resultados = new List<object>();
             var tiposEncontrados = new HashSet<TipoPlanilha>();
+            var extrasRecusado = false;
 
             foreach (var arq in arquivos)
             {
@@ -633,6 +633,7 @@ public static class AdminEndpoints
                             break;
                         }
                         var rExtras = await impExtras.ImportarAsync(ms, nome, ini, f, cu.Sam);
+                        extrasRecusado = !rExtras.Sucesso;
                         resultados.Add(new { arquivo = arq.FileName, tipo = "Extras", sucesso = rExtras.Sucesso, lancamentos = rExtras.Lancamentos, secoes = rExtras.Secoes, erros = rExtras.Erros, avisos = rExtras.Avisos, erro = rExtras.Erro });
                         break;
 
@@ -642,13 +643,18 @@ public static class AdminEndpoints
                         break;
 
                     case TipoPlanilha.Divergencias:
+                        if (extrasRecusado)
+                        {
+                            resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", sucesso = false, erro = DivergenciaImportacaoService.RecusadaPorExtras().Erro });
+                            break;
+                        }
                         var ativa = await store.AtivaAsync();
                         if (ativa is null)
                         {
                             resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", erro = "Importe extras primeiro (necessária competência ativa)." });
                             break;
                         }
-                        var rDiv = await impDiv.ImportarAsync(ms, ativa.Id, cu.Sam);
+                        var rDiv = await impDiv.ImportarAsync(ms, ativa.Id, ativa.PeriodoInicio, ativa.PeriodoFim, cu.Sam);
                         resultados.Add(new { arquivo = arq.FileName, tipo = "Divergências", sucesso = rDiv.Sucesso, lancamentos = rDiv.Lancamentos, colaboradores = rDiv.Colaboradores, erros = rDiv.Erros, avisos = rDiv.Avisos, erro = rDiv.Erro });
                         break;
                 }
@@ -794,6 +800,18 @@ public static class AdminEndpoints
             }
         });
     }
+
+    // Mesmo formato nos dois uploads: `sucesso`/`erro` no topo, como no bloco de extras.
+    private static object DivergenciaJson(DivergenciaImportacaoResultadoDto r) => new
+    {
+        sucesso = r.Sucesso,
+        erro = r.Erro,
+        competencia = r.Competencia,
+        lancamentos = r.Lancamentos,
+        colaboradores = r.Colaboradores,
+        erros = r.Erros,
+        avisos = r.Avisos,
+    };
 
     private static bool TentarData(string? s, out DateOnly data)
     {

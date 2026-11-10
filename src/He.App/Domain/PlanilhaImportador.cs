@@ -43,7 +43,7 @@ public static class PlanilhaImportador
 
         var secoes = res.Dados.Secoes;
         var porNorm = new Dictionary<string, SecaoDados>();
-        var porSigla = new Dictionary<string, SecaoDados>();
+        var porSigla = new Dictionary<string, List<SecaoDados>>();
         LerMapa(wsMapa, secoes, porNorm, porSigla, logger);
 
         foreach (var linha in wsExtras.RowsUsed().Skip(1))
@@ -91,7 +91,7 @@ public static class PlanilhaImportador
     }
 
     private static void LerMapa(IXLWorksheet ws, List<SecaoDados> secoes,
-        Dictionary<string, SecaoDados> porNorm, Dictionary<string, SecaoDados> porSigla, ILogger? logger = null)
+        Dictionary<string, SecaoDados> porNorm, Dictionary<string, List<SecaoDados>> porSigla, ILogger? logger = null)
     {
         foreach (var linha in ws.RowsUsed().Skip(1))
         {
@@ -109,30 +109,54 @@ public static class PlanilhaImportador
             secoes.Add(s);
             if (!porNorm.ContainsKey(s.NormDescricao)) porNorm[s.NormDescricao] = s;
             var sigla = SiglaDe(s.Descricao);
-            if (sigla != "" && !porSigla.ContainsKey(sigla)) porSigla[sigla] = s;
+            if (sigla != "") AdicionarSigla(porSigla, sigla, s);
         }
     }
 
+    // Guarda todas as seções de cada sigla: se a sigla aparece em mais de uma, o casamento
+    // por sigla fica ambíguo e não pode escolher uma por ordem de leitura.
+    private static void AdicionarSigla(Dictionary<string, List<SecaoDados>> porSigla, string sigla, SecaoDados s)
+    {
+        if (!porSigla.TryGetValue(sigla, out var candidatas))
+        {
+            porSigla[sigla] = new List<SecaoDados> { s };
+            return;
+        }
+        if (candidatas.All(c => c.NormDescricao != s.NormDescricao)) candidatas.Add(s);
+    }
+
     private static SecaoDados ResolverSecao(int row, string descricao, string sup, string ger, string dir,
-        List<SecaoDados> secoes, Dictionary<string, SecaoDados> porNorm, Dictionary<string, SecaoDados> porSigla,
+        List<SecaoDados> secoes, Dictionary<string, SecaoDados> porNorm, Dictionary<string, List<SecaoDados>> porSigla,
         ImportResult res)
     {
         var norm = Texto.Norm(descricao);
         if (norm != "" && porNorm.TryGetValue(norm, out var pelaNorm)) return pelaNorm;
 
         var sigla = SiglaDe(descricao);
-        if (sigla != "" && porSigla.TryGetValue(sigla, out var pelaSigla))
-        {
-            res.Avisos.Add($"Linha {row}: seção '{descricao}' casada por sigla '{sigla}'.");
-            return pelaSigla;
-        }
+        var pelaSigla = CasarPorSigla(row, descricao, sigla, porSigla, res);
+        if (pelaSigla is not null) return pelaSigla;
 
         var nova = new SecaoDados { Descricao = descricao, Supervisor = sup, Gerencia = ger, Diretoria = dir };
         secoes.Add(nova);
         if (norm != "" && !porNorm.ContainsKey(norm)) porNorm[norm] = nova;
-        if (sigla != "" && !porSigla.ContainsKey(sigla)) porSigla[sigla] = nova;
+        if (sigla != "") porSigla.TryAdd(sigla, new List<SecaoDados> { nova });
         res.Avisos.Add($"Linha {row}: seção '{descricao}' não consta no mapa; usada a cadeia da própria linha.");
         return nova;
+    }
+
+    private static SecaoDados? CasarPorSigla(int row, string descricao, string sigla,
+        Dictionary<string, List<SecaoDados>> porSigla, ImportResult res)
+    {
+        if (sigla == "" || !porSigla.TryGetValue(sigla, out var candidatas)) return null;
+
+        if (candidatas.Count == 1)
+        {
+            res.Avisos.Add($"Linha {row}: seção '{descricao}' casada por sigla '{sigla}'.");
+            return candidatas[0];
+        }
+
+        res.Avisos.Add($"Linha {row}: sigla '{sigla}' ambígua ({candidatas.Count} seções) — não casada.");
+        return null;
     }
 
     private static bool LerData(IXLCell c, DateOnly inicio, DateOnly fim, ImportResult res, out DateOnly data)

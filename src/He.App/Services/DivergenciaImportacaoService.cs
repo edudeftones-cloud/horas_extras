@@ -19,7 +19,16 @@ public sealed class DivergenciaImportacaoResultadoDto
 
 public sealed class DivergenciaImportacaoService(HeStore store, ILogger<DivergenciaImportacaoService> logger)
 {
-    public async Task<DivergenciaImportacaoResultadoDto> ImportarAsync(Stream arquivo, int competenciaId, string usuario)
+    /// Resultado para divergências não gravadas porque os extras do mesmo envio foram recusados.
+    public static DivergenciaImportacaoResultadoDto RecusadaPorExtras() => new()
+    {
+        Erro = "Divergências não importadas: a planilha de extras do mesmo envio foi recusada.",
+    };
+
+    /// `inicio`/`fim` são o período da competência ativa: a divergência só entra se o período
+    /// da planilha sobrepõe o dela, senão grava dias que não pertencem a essa competência.
+    public async Task<DivergenciaImportacaoResultadoDto> ImportarAsync(Stream arquivo, int competenciaId,
+        DateOnly inicio, DateOnly fim, string usuario)
     {
         var res = new DivergenciaImportacaoResultadoDto();
 
@@ -43,22 +52,13 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
             return res;
         }
 
-        // Resolver supervisão/gerência a partir do mapa de seções da competência
-        var secoes = await store.SecoesDa(competenciaId).ToListAsync();
-        if (secoes.Count > 0)
+        if (ErroDePeriodo(importado.Dados, inicio, fim) is { } erroPeriodo)
         {
-            var mapa = secoes.ToDictionary(s => s.NormDescricao, s => s, StringComparer.Ordinal);
-            foreach (var l in importado.Dados.Lancamentos)
-            {
-                if (l.Supervisao.Length > 0 && l.Gerencia.Length > 0) continue;
-                var normSec = Texto.Norm(l.Secao);
-                if (normSec.Length > 0 && mapa.TryGetValue(normSec, out var sec))
-                {
-                    if (l.Supervisao.Length == 0) l.Supervisao = sec.Supervisor;
-                    if (l.Gerencia.Length == 0) l.Gerencia = sec.Gerencia;
-                }
-            }
+            res.Erro = erroPeriodo;
+            return res;
         }
+
+        await PreencherCadeiaDoMapaAsync(importado.Dados.Lancamentos, competenciaId);
 
         try
         {
@@ -77,5 +77,33 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
             .Select(l => l.Chapa).Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).Count();
         res.Sucesso = true;
         return res;
+    }
+
+    private static string? ErroDePeriodo(DivergenciaDados dados, DateOnly inicio, DateOnly fim)
+    {
+        var sobrepoe = dados.PeriodoInicio <= fim && dados.PeriodoFim >= inicio;
+        if (sobrepoe) return null;
+
+        return $"Período da divergência ({dados.PeriodoInicio:dd/MM/yyyy} a {dados.PeriodoFim:dd/MM/yyyy}) " +
+            $"não coincide com a competência ativa ({inicio:dd/MM/yyyy} a {fim:dd/MM/yyyy}).";
+    }
+
+    // Resolver supervisão/gerência a partir do mapa de seções da competência
+    private async Task PreencherCadeiaDoMapaAsync(List<DivergenciaLancamentoDados> lancamentos, int competenciaId)
+    {
+        var secoes = await store.SecoesDa(competenciaId).ToListAsync();
+        if (secoes.Count == 0) return;
+
+        var mapa = secoes.ToDictionary(s => s.NormDescricao, s => s, StringComparer.Ordinal);
+        foreach (var l in lancamentos)
+        {
+            if (l.Supervisao.Length > 0 && l.Gerencia.Length > 0) continue;
+            var normSec = Texto.Norm(l.Secao);
+            if (normSec.Length > 0 && mapa.TryGetValue(normSec, out var sec))
+            {
+                if (l.Supervisao.Length == 0) l.Supervisao = sec.Supervisor;
+                if (l.Gerencia.Length == 0) l.Gerencia = sec.Gerencia;
+            }
+        }
     }
 }
