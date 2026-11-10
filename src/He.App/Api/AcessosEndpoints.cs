@@ -14,6 +14,8 @@ public sealed record AcessoDto(string? Nome, string? Sid, string? Sam, string? D
     bool IncluiSubordinadas, string? Motivo, string? ValidoAte);
 public sealed record SugestoesDto(string[]? Nomes);
 public sealed record VinculoLoteDto(VincularDto[]? Itens);
+internal sealed record SugestaoNomeDto(string Nome, string NormNome, bool Homonimo, string Status,
+    object? Sugerido, List<object> Candidatos);
 
 /// Base de gestores do RH (titulares + hierarquia), acessos manuais com validade e vínculo
 /// AD em lote. Tudo restrito a auditor (grupo /api/admin). PRD 2026-11-10.
@@ -280,28 +282,26 @@ public static class AcessosEndpoints
 
         var vinculados = (await store.ListarVinculosAsync()).Select(v => v.ObjectSid).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var homonimos = Homonimos.Agrupar((await st.FontesAsync()).Titulares).Keys.ToHashSet(StringComparer.Ordinal);
-        var sugestoes = nomes.Select(n =>
-        {
-            var s = SugestaoVinculo.Classificar(n, usuarios);
-            var norm = Texto.Norm(n);
-            return new
-            {
-                nome = n,
-                normNome = norm,
-                homonimo = homonimos.Contains(norm),
-                status = s.Status,
-                sugerido = s.Sugerido is null ? null : Cand(s.Sugerido, vinculados),
-                candidatos = s.Candidatos.Select(c => Cand(c, vinculados))
-            };
-        }).ToList();
+        var sugestoes = MontarSugestoes(nomes, usuarios, homonimos, vinculados);
 
         await store.GravarAuditoriaAsync(new AuditoriaAdmin
         {
             Utc = DateTime.UtcNow, SamAccountName = cu.Sam, Acao = "sugestao-ad",
-            Detalhe = $"nomes={nomes.Count}; exatos={sugestoes.Count(s => s.status == "exato")}"
+            Detalhe = $"nomes={nomes.Count}; exatos={sugestoes.Count(s => s.Status == "exato")}"
         });
         return Results.Ok(new { sugestoes });
     }
+
+    private static List<SugestaoNomeDto> MontarSugestoes(IReadOnlyList<string> nomes, List<AdCandidato> usuarios,
+        HashSet<string> homonimos, HashSet<string> vinculados)
+        => nomes.Select(n =>
+        {
+            var s = SugestaoVinculo.Classificar(n, usuarios);
+            var norm = Texto.Norm(n);
+            return new SugestaoNomeDto(n, norm, homonimos.Contains(norm), s.Status,
+                s.Sugerido is null ? null : Cand(s.Sugerido, vinculados),
+                s.Candidatos.Select(c => Cand(c, vinculados)).ToList());
+        }).ToList();
 
     private static object Cand(AdCandidato c, HashSet<string> vinculados)
         => new { sid = c.Sid, sam = c.Sam, displayName = c.DisplayName, jaVinculado = vinculados.Contains(c.Sid) };
