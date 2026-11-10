@@ -251,6 +251,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await SchemaFolha.GarantirAsync(db);
     await SchemaDivergencia.GarantirAsync(db);
     await SchemaAcessos.GarantirAsync(db);
+    await SchemaNormalizacao.GarantirAsync(db, app.Logger);
 }
 
 // Ordem de segurança: allowlist (anti-DNS-rebinding) é o primeiro middleware; os forwarded

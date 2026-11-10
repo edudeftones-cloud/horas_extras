@@ -59,11 +59,11 @@ public sealed class EvolucaoService(HeStore store)
                 valor = g.Sum(l => l.Valor),
                 custoDsr = g.Where(l => l.Evento == "DSR").Sum(l => l.Valor),
                 horas = g.Sum(l => l.Horas),
-                colaboradores = g.Select(l => l.Chapa).Where(c => c != "").Distinct(StringComparer.Ordinal).Count(),
+                colaboradores = g.Select(l => Texto.ChaveChapa(l.Chapa)).Where(c => c != "").Distinct(StringComparer.Ordinal).Count(),
             };
         }).ToList();
 
-        var colaboradores = rows.Select(l => l.Chapa).Where(c => c != "").Distinct(StringComparer.Ordinal).Count();
+        var colaboradores = rows.Select(l => Texto.ChaveChapa(l.Chapa)).Where(c => c != "").Distinct(StringComparer.Ordinal).Count();
 
         var kpis = new
         {
@@ -87,7 +87,7 @@ public sealed class EvolucaoService(HeStore store)
                 diretoria = g.First().Diretoria,
                 horas = g.Sum(l => l.Horas),
                 valor = g.Sum(l => l.Valor),
-                colaboradores = g.Select(l => l.Chapa).Where(c => c != "").Distinct(StringComparer.Ordinal).Count(),
+                colaboradores = g.Select(l => Texto.ChaveChapa(l.Chapa)).Where(c => c != "").Distinct(StringComparer.Ordinal).Count(),
             })
             .OrderByDescending(x => x.valor)
             .Take(20)
