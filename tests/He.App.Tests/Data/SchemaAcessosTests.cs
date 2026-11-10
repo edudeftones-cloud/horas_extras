@@ -16,6 +16,8 @@ public class SchemaAcessosTests
         ("000004", "demitido", false),
         ("000005", "Férias", false),
         ("000006", "", false),
+        ("000007", "Demissão", false),
+        ("000008", "Rescisão", false),
     };
 
     [Fact]
@@ -37,7 +39,8 @@ public class SchemaAcessosTests
         var primeira = await Ler(db);
         Assert.Equal(
             new[] { ("000001", "Afastado", true), ("000002", "Ativo", false), ("000003", "Desligado", true),
-                    ("000004", "Desligado", false), ("000005", "Afastado", false), ("000006", "", false) },
+                    ("000004", "Desligado", false), ("000005", "Afastado", false), ("000006", "", false),
+                    ("000007", "Desligado", false), ("000008", "Desligado", false) },
             primeira);
 
         await SchemaAcessos.GarantirAsync(db);

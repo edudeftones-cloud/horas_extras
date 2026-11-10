@@ -9,7 +9,7 @@ public static class BaseGestorImportador
     private const string AbaSecoes = "BASE SECAO";
     private const string AbaTitulares = "TITULARES_CONFIANCA";
 
-    private static readonly string[] SituacoesDesligado = { "DEMIT", "DESLIG", "RESCI", "EXONER" };
+    private static readonly string[] SituacoesDesligado = { "DEMIT", "DEMISS", "DESLIG", "RESCI", "EXONER" };
     private static readonly string[] SituacoesConhecidas = { "ATIVO", "FERIAS", "LICENCA" };
 
     public static BaseGestorImportResult Importar(Stream xlsx)

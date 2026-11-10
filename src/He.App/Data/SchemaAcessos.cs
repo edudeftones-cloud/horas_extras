@@ -57,7 +57,7 @@ public static class SchemaAcessos
             "Secoes" INTEGER NOT NULL,
             "Titulares" INTEGER NOT NULL
         );
-        UPDATE "Titulares" SET "Situacao" = 'Desligado' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','') AND (UPPER("Situacao") LIKE '%DEMIT%' OR UPPER("Situacao") LIKE '%DESLIG%' OR UPPER("Situacao") LIKE '%RESCI%' OR UPPER("Situacao") LIKE '%EXONER%');
+        UPDATE "Titulares" SET "Situacao" = 'Desligado' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','') AND (UPPER("Situacao") LIKE '%DEMIT%' OR UPPER("Situacao") LIKE '%DEMISS%' OR UPPER("Situacao") LIKE '%DESLIG%' OR UPPER("Situacao") LIKE '%RESCI%' OR UPPER("Situacao") LIKE '%EXONER%');
         UPDATE "Titulares" SET "Situacao" = 'Ativo' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','') AND UPPER(TRIM("Situacao")) LIKE 'ATIVO%';
         UPDATE "Titulares" SET "Situacao" = 'Afastado' WHERE "Situacao" NOT IN ('Ativo','Afastado','Desligado','');
         """;

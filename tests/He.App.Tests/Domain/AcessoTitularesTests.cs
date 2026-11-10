@@ -307,6 +307,14 @@ public class BaseGestorImportadorTests
         Assert.Equal("Desligado", r.Dados.Titulares[0].Situacao);
         Assert.True(r.Dados.Titulares[0].Excluido);
     }
+
+    [Fact]
+    public void Demissao_vira_Desligado_sem_acesso()
+    {
+        var r = BaseGestorImportador.Importar(Planilha(situacao: "Demissão"));
+        Assert.Equal("Desligado", r.Dados.Titulares[0].Situacao);
+        Assert.True(r.Dados.Titulares[0].Excluido);
+    }
 }
 
 public class SugestaoVinculoTests
