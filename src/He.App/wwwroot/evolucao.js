@@ -227,9 +227,13 @@
     $('evoTcount').textContent = INTL_NUM.format(filtrada.length) + ' colaboradores' + (filtrada.length > 100 ? ' (exibindo 100)' : '');
   }
 
-  // Célula iniciada por = + - @ TAB ou CR vira fórmula no Excel/Calc; prefixa ' para ficar texto.
+  // Número (inclusive negativo, com separador pt-BR) não é fórmula: sem prefixo.
+  // Demais células iniciadas por = + - @ TAB ou CR viram texto com prefixo '.
+  const NUMERO_CSV = /^-?\d+([.,]\d+)*$/;
   const seguroCsv = v => {
+    if (typeof v === 'number') return String(v);
     const s = String(v ?? '');
+    if (NUMERO_CSV.test(s)) return s;
     return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
   };
 
