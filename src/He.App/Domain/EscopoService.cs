@@ -31,6 +31,7 @@ public static class EscopoService
     public static HashSet<string> SecoesDe(IEnumerable<SecaoDados> secoes, string pessoaNorm)
     {
         var set = new HashSet<string>();
+        if (string.IsNullOrWhiteSpace(pessoaNorm)) return set; // nome vazio nunca concede escopo
         foreach (var s in secoes)
             if (s.NormSupervisor == pessoaNorm || s.NormGerencia == pessoaNorm || s.NormDiretoria == pessoaNorm)
                 set.Add(s.NormDescricao);
@@ -40,6 +41,7 @@ public static class EscopoService
     public static EscopoPessoa Calcular(IEnumerable<SecaoDados> secoesCompetencia, string pessoaNorm,
         FontesEscopo fontes, DateOnly hoje)
     {
+        if (string.IsNullOrWhiteSpace(pessoaNorm)) return new EscopoPessoa(Array.Empty<string>(), null); // fail-closed
         var lista = secoesCompetencia.ToList();
         var normSecoes = new List<string>(SecoesDe(lista, pessoaNorm));
 

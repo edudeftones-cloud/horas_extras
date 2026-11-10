@@ -39,4 +39,51 @@ public class EscopoServiceTests
     {
         Assert.Empty(EscopoService.SecoesDe(Fix(), Texto.Norm("NINGUEM")));
     }
+
+    [Fact]
+    public void SecoesDe_nome_vazio_retorna_vazio_mesmo_com_secao_sem_lider()
+    {
+        // Arrange: seção sem supervisor/gerência/diretoria normaliza para "" e casaria com pessoaNorm ""
+        var secoes = new List<SecaoDados>
+        {
+            new() { Descricao = "SEM LIDER", Supervisor = "", Gerencia = "", Diretoria = "" },
+        };
+
+        // Act
+        var set = EscopoService.SecoesDe(secoes, "");
+
+        // Assert
+        Assert.Empty(set);
+    }
+
+    [Fact]
+    public void Calcular_nome_vazio_retorna_escopo_vazio()
+    {
+        // Arrange: seção sem líder, titular e acesso temporário com NormNome vazio
+        var secoes = new List<SecaoDados>
+        {
+            new() { Descricao = "SEM LIDER", Supervisor = "", Gerencia = "", Diretoria = "" },
+        };
+        var fontes = new FontesEscopo(
+            new List<SecaoBase>
+            {
+                new() { Codigo = "16.1", Descricao = "SEM LIDER", NormDescricao = Texto.Norm("SEM LIDER"), Nivel = "1" },
+            },
+            new List<Titular>
+            {
+                new() { Nome = "", NormNome = "", CodigoSecao = "16.1", DescricaoSecao = "SEM LIDER", Funcao = "X" },
+            },
+            new List<AcessoManual>
+            {
+                new() { Nome = "", NormNome = "", Secoes = "SEM LIDER", IncluiSubordinadas = true },
+            });
+
+        // Act
+        var escopo = EscopoService.Calcular(secoes, "", fontes, new DateOnly(2026, 11, 10));
+
+        // Assert
+        Assert.False(escopo.TemAcesso);
+        Assert.Null(escopo.Rotulo);
+        Assert.False(escopo.Contem("SEM LIDER"));
+    }
 }
