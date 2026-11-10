@@ -90,7 +90,7 @@ o titular exerce o direito via RH, que opera o painel:
 
 | Direito | Como | Observação |
 |---|---|---|
-| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança, acessos temporários e as entradas de `AuditoriaAdmin` em que a conta do titular é o autor da ação (não as ações feitas *sobre* ele) |
+| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança, acessos temporários e as entradas de `AuditoriaAdmin` cujo SAM é o do titular, inclusive vinculação e desvinculação de conta feitas por auditor (o autor da operação aparece no detalhe, em `por=`) |
 | Eliminação / anonimização | `POST /api/admin/dados/anonimizar` | exige `motivo`; preserva agregados e a trilha de auditoria |
 | Confirmação de tratamento | mesmo endpoint de acesso | 404 quando não há dado do titular |
 
@@ -114,7 +114,9 @@ colaborador, Fase 5 da remediação).
   nome de exibição. O SAM do AD costuma ser `nome.sobrenome`, então mantê-lo deixaria a
   pessoa identificada justamente nos registros de uso do painel.
 - **Pseudonimiza o `Recorte`** de qualquer evento (inclusive de outros usuários) cujo
-  conteúdo seja exatamente o nome do titular, por comparação normalizada do valor inteiro.
+  conteúdo seja exatamente um dos nomes do titular, por comparação normalizada do valor
+  inteiro. Os nomes considerados são as variantes que aparecem nas linhas de extras, folha e
+  divergência do titular e nos vínculos AD.
   **Resíduo:** um recorte em que o nome aparece junto de outro texto não é tratado e
   permanece como está.
 - **Preserva** matrícula, minutos, horas, valores e datas — sem isso o histórico de horas

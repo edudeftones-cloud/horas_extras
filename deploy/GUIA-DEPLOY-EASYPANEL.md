@@ -92,7 +92,10 @@ truststore do sistema no contêiner. Sem a confiança correta o login não funci
 
 ## 9. Backup contínuo com Litestream (S3-compatível)
 
-Complementa (ou substitui) o snapshot manual: replicação contínua do SQLite (WAL) para um bucket
+> Status em 10/11/2026: não configurado em produção — nenhum serviço Litestream no projeto.
+> Ver `docs/PRIVACY.md` §4.
+
+Opção documentada, não em uso. Se configurada, poderia complementar ou substituir o snapshot manual: replicação contínua do SQLite (WAL) para um bucket
 S3-compatível, com restore point-in-time.
 
 - **Subir com o sidecar** (inclui `deploy/docker-compose.backup.yml`):
@@ -146,6 +149,8 @@ Instalação feita via API do EasyPanel (v2.33.2). Configuração final:
   (configurar no servidor/hosts não propaga para os clientes).
 - **Backup:** o app roda `VACUUM INTO` agendado (24 h, retenção 30 dias) em `/data/backups`;
   o off-site é o **backup de volume do EasyPanel → S3** (configurar provider S3 + agendamento).
+  **Status em 10/11/2026: não configurado em produção** — nenhum backup de volume agendado no
+  EasyPanel e nenhum serviço Litestream; ver `docs/PRIVACY.md` §4.
 
 Validação: `/health/ready` = Healthy (sqlite + ldap); páginas 200; CSP/headers presentes.
 
