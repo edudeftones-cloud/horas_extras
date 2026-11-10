@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using Microsoft.Extensions.Logging;
 
@@ -8,6 +9,10 @@ namespace He.App.Domain;
 // O cabeçalho varia em ordem e nome entre meses -> mapeamento por nome normalizado.
 public static class FolhaImportador
 {
+    // Milhar opcional com "." (1.234 ou 1.234.567) ou só dígitos, vírgula decimal opcional.
+    private static readonly Regex FormatoDecimalPtBr = new(@"^([0-9]{1,3}(\.[0-9]{3})+|[0-9]+)(,[0-9]+)?$",
+        RegexOptions.CultureInvariant);
+
     private sealed class MapaColunas
     {
         public int LinhaCabecalho;
@@ -71,6 +76,9 @@ public static class FolhaImportador
                 if (dir == "") dir = cadeia.Diretoria;
             }
 
+            if (!LerDecimalDaLinha(linha, mapa.Horas, res, logger, out var horas)) continue;
+            if (!LerDecimalDaLinha(linha, mapa.Valor, res, logger, out var valor)) continue;
+
             res.Dados.Lancamentos.Add(new FolhaLancamentoDados
             {
                 Chapa = chapa,
@@ -81,8 +89,8 @@ public static class FolhaImportador
                 Gerencia = ger,
                 Diretoria = dir,
                 Evento = evento,
-                Horas = mapa.Horas > 0 ? DecimalDe(linha.Cell(mapa.Horas), logger) : 0m,
-                Valor = DecimalDe(linha.Cell(mapa.Valor), logger),
+                Horas = horas,
+                Valor = valor,
             });
         }
 
@@ -215,34 +223,64 @@ public static class FolhaImportador
         }
     }
 
-    private static decimal DecimalDe(IXLCell c, ILogger? logger = null)
+    // Valor de horas/valor da folha. Célula ilegível não vira 0: vira erro de linha
+    // (linha desprezada) para não lançar zero no painel sem ninguém perceber.
+    private static bool LerDecimalDaLinha(IXLRow linha, int coluna, FolhaImportResult res, ILogger? logger, out decimal valor)
     {
-        if (c.IsEmpty()) return 0m;
+        valor = 0m;
+        if (coluna <= 0) return true;
+        var celula = linha.Cell(coluna);
+        if (TentarDecimal(celula, out valor, logger)) return true;
+        res.Erros.Add($"Linha {linha.RowNumber()}: valor ilegível '{TextoDe(celula, logger)}' — linha desprezada.");
+        return false;
+    }
+
+    /// Lê célula como decimal. Aceita: vazia (0), numérica, "-"/"--" (0), só dígitos,
+    /// decimal pt-BR com milhar "." e vírgula decimal, prefixo "R$" e espaços/NBSP.
+    /// Qualquer outro conteúdo devolve false.
+    internal static bool TentarDecimal(IXLCell c, out decimal valor, ILogger? logger = null)
+    {
+        valor = 0m;
+        if (c.IsEmpty()) return true;
         try
         {
             return c.DataType switch
             {
-                XLDataType.Number => (decimal)c.GetDouble(),
-                XLDataType.Text => ParseDecimal(c.GetString()),
-                _ => 0m,
+                XLDataType.Number => TentarDecimalDeNumero(c.GetDouble(), out valor),
+                XLDataType.Text => TentarDecimalDeTexto(c.GetString(), out valor),
+                _ => false,
             };
         }
         catch (Exception ex)
         {
-            logger?.LogDebug(ex, "Decimal não-legível em {Row}x{Col}", c.Address.RowNumber, c.Address.ColumnNumber);
-            return 0m;
+            logger?.LogWarning(ex, "Decimal não-legível em {Row}x{Col}", c.Address.RowNumber, c.Address.ColumnNumber);
+            return false;
         }
     }
 
-    private static decimal ParseDecimal(string s)
+    private static bool TentarDecimalDeNumero(double numero, out decimal valor)
     {
-        var t = s.Trim();
-        if (decimal.TryParse(t, NumberStyles.Number, CultureInfo.GetCultureInfo("pt-BR"), out var v))
-            return v;
-        if (decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out v))
-            return v;
-        return 0m;
+        valor = 0m;
+        if (double.IsNaN(numero) || double.IsInfinity(numero)) return false;
+        valor = (decimal)numero;
+        return true;
     }
+
+    private static bool TentarDecimalDeTexto(string bruto, out decimal valor)
+    {
+        valor = 0m;
+        if (bruto.Trim() == "") return true;
+
+        var texto = SemEspacos(bruto);
+        if (texto.StartsWith("R$", StringComparison.OrdinalIgnoreCase)) texto = texto[2..];
+        if (texto is "-" or "--") return true;
+        if (!FormatoDecimalPtBr.IsMatch(texto)) return false;
+
+        var normalizado = texto.Replace(".", "").Replace(',', '.');
+        return decimal.TryParse(normalizado, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out valor);
+    }
+
+    private static string SemEspacos(string s) => new(s.Where(ch => !char.IsWhiteSpace(ch)).ToArray());
 
     private static string TextoDe(IXLCell c, ILogger? logger = null)
     {

@@ -234,6 +234,13 @@ public static class PlanilhaImportador
             return false;
         }
 
+        // "2,5" lido como número daria 2h50 (decimal, não duração). Ambíguo: pede hh:mm.
+        if (s.Contains(',') || s.Contains('.'))
+        {
+            res.Erros.Add($"Linha {row}: formato de duração ambíguo; use hh:mm ('{s}').");
+            return false;
+        }
+
         var cultura = CultureInfo.GetCultureInfo("pt-BR");
         if (double.TryParse(s, NumberStyles.Float, cultura, out var v)
             || double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v))

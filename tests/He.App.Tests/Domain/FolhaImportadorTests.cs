@@ -1,3 +1,4 @@
+using System.Globalization;
 using He.App.Domain;
 
 namespace He.App.Tests.Domain;
@@ -136,5 +137,55 @@ public class FolhaImportadorTests
         var r = FolhaImportador.TryParseCompetencia(entrada, out var a, out var m);
         Assert.Equal(ok, r);
         if (ok) { Assert.Equal(ano, a); Assert.Equal(mes, m); }
+    }
+
+    [Fact]
+    public void Folha_valor_texto_ilegivel_vira_erro_de_linha()
+    {
+        using var ms = new XlsxBuilder().ComFolha(CabecalhoPadrao,
+            new object?[] { 1, "FILIAL", "019100", "ILSE", "ATIVO", "TEC", "SEC F", "SUP F", "GER F", "DIR F", "1", null, 2026, "09/2026", "P", 1, "HORA EXTRA 60%", 2, 9, "abc" },
+            new object?[] { 1, "FILIAL", "019101", "LUCIA", "ATIVO", "TEC", "SEC F", "SUP F", "GER F", "DIR F", "2", null, 2026, "09/2026", "P", 1, "HORA EXTRA 60%", 2, 9, 80.00 }
+        ).Gerar();
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Single(res.Dados.Lancamentos);
+        Assert.Equal("019101", res.Dados.Lancamentos[0].Chapa);
+        Assert.Contains(res.Erros, e => e.StartsWith("Linha 2:") && e.Contains("abc"));
+    }
+
+    [Fact]
+    public void Folha_aceita_formatos_reais()
+    {
+        using var ms = new XlsxBuilder().ComFolha(CabecalhoPadrao,
+            new object?[] { 1, "FILIAL", "019102", "MARA", "ATIVO", "TEC", "SEC G", "SUP G", "GER G", "DIR G", "1", null, 2026, "10/2026", "P", 1, "HORA EXTRA 60%", 1, 10, "-" },
+            new object?[] { 1, "FILIAL", "019103", "NOEMI", "ATIVO", "TEC", "SEC G", "SUP G", "GER G", "DIR G", "2", null, 2026, "10/2026", "P", 1, "HORA EXTRA 60%", 1, 10, "R$ 1.234,56" },
+            new object?[] { 1, "FILIAL", "019104", "RITA", "ATIVO", "TEC", "SEC G", "SUP G", "GER G", "DIR G", "3", null, 2026, "10/2026", "P", 1, "HORA EXTRA 60%", 1, 10, 12.5 },
+            new object?[] { 1, "FILIAL", "019105", "OLGA", "ATIVO", "TEC", "SEC G", "SUP G", "GER G", "DIR G", "4", null, 2026, "10/2026", "P", 1, "HORA EXTRA 60%", 1, 10, null }
+        ).Gerar();
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Erros);
+        Assert.Equal(new[] { 0m, 1234.56m, 12.5m, 0m }, res.Dados.Lancamentos.Select(l => l.Valor).ToArray());
+    }
+
+    [Theory]
+    [InlineData("1234", "1234")]
+    [InlineData("1234,5", "1234.5")]
+    [InlineData("1.234,56", "1234.56")]
+    [InlineData("R$1.234,56", "1234.56")]
+    [InlineData("R$ 1.234,56 ", "1234.56")]
+    [InlineData("--", "0")]
+    public void Folha_valor_texto_em_formato_aceito_e_lido(string texto, string esperado)
+    {
+        using var ms = new XlsxBuilder().ComFolha(CabecalhoPadrao,
+            new object?[] { 1, "FILIAL", "019106", "IRIS", "ATIVO", "TEC", "SEC H", "SUP H", "GER H", "DIR H", "1", null, 2026, "11/2026", "P", 1, "HORA EXTRA 60%", 1, 11, texto }
+        ).Gerar();
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Erros);
+        Assert.Equal(decimal.Parse(esperado, CultureInfo.InvariantCulture), res.Dados.Lancamentos[0].Valor);
     }
 }

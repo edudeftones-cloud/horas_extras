@@ -105,4 +105,20 @@ public class PlanilhaImportadorTests
         Assert.True(r.Abortar);
         Assert.Contains(r.Erros, e => e.Contains("EXTRAS"));
     }
+
+    // "2,5" lido como pt-BR daria 2h50 (silenciosamente errado). Decimal em texto não é duração.
+    [Theory]
+    [InlineData("2,5")]
+    [InlineData("1.5")]
+    public void Extras_duracao_decimal_em_texto_e_erro(string horas)
+    {
+        using var xlsx = new XlsxBuilder().ComMapa(MapaSealm)
+            .ComExtras(Linha("021975", "26/08/2026", horas))
+            .Gerar();
+
+        var r = PlanilhaImportador.Importar(xlsx, "Setembro/2026", new DateOnly(2026, 8, 20), new DateOnly(2026, 9, 19));
+
+        Assert.Empty(r.Dados.Lancamentos);
+        Assert.Contains(r.Erros, e => e.Contains("use hh:mm") && e.Contains(horas));
+    }
 }
