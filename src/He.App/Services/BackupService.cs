@@ -10,6 +10,7 @@ namespace He.App.Services;
 public sealed class BackupService(AppDbContext db, IConfiguration cfg)
 {
     private const string SufixoCorrompido = ".corrompido";
+    internal const string MensagemFalhaIntegridade = "Backup gerado falhou no integrity_check.";
 
     public string Dir => cfg["Backup:Dir"] ?? "/data/backups";
 
@@ -27,7 +28,7 @@ public sealed class BackupService(AppDbContext db, IConfiguration cfg)
 #pragma warning disable EF1002
         await db.Database.ExecuteSqlRawAsync($"VACUUM INTO '{destino.Replace("'", "''")}'", ct);
 #pragma warning restore EF1002
-        await GarantirIntegridadeAsync(destino);
+        await GarantirIntegridadeAsync(destino, ct);
 
         db.AuditoriaAdmin.Add(new AuditoriaAdmin
         {
@@ -40,10 +41,10 @@ public sealed class BackupService(AppDbContext db, IConfiguration cfg)
         return destino;
     }
 
-    /// Roda `PRAGMA integrity_check` numa cópia só-leitura. Qualquer falha ao abrir ou ler
-    /// (arquivo que não é SQLite, página corrompida) vira texto diferente de "ok", nunca exceção.
+    /// Roda `PRAGMA integrity_check` numa cópia só-leitura e devolve o primeiro resultado ("ok" = íntegro).
+    /// Arquivo que não abre como SQLite lança `SqliteException` (tratada por GarantirIntegridadeAsync).
     /// Conexão fechada e pool limpo antes de devolver: sem isso o rename posterior falha no Windows.
-    internal static async Task<string> VerificarIntegridadeAsync(string caminho)
+    internal static async Task<string> VerificarIntegridadeAsync(string caminho, CancellationToken ct = default)
     {
         var connStr = new SqliteConnectionStringBuilder
         {
@@ -54,14 +55,10 @@ public sealed class BackupService(AppDbContext db, IConfiguration cfg)
         using var conn = new SqliteConnection(connStr);
         try
         {
-            await conn.OpenAsync();
+            await conn.OpenAsync(ct);
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "PRAGMA integrity_check";
-            return Convert.ToString(await cmd.ExecuteScalarAsync()) ?? "";
-        }
-        catch (SqliteException ex)
-        {
-            return ex.Message;
+            return Convert.ToString(await cmd.ExecuteScalarAsync(ct)) ?? "";
         }
         finally
         {
@@ -70,16 +67,29 @@ public sealed class BackupService(AppDbContext db, IConfiguration cfg)
         }
     }
 
-    /// Cópia reprovada vira `<arquivo>.corrompido`: fora do padrão `he_*.db`, então a poda
-    /// nunca a conta nem a apaga, e fica disponível para análise. Falha alto para o chamador.
-    private static async Task GarantirIntegridadeAsync(string destino)
+    /// Cópia reprovada (resultado diferente de "ok" ou erro do SQLite ao lê-la) vira
+    /// `<arquivo>.corrompido`: fora do padrão `he_*.db`, então a poda nunca a conta nem a apaga,
+    /// e fica disponível para análise. Falha alto para o chamador, com a causa original em InnerException.
+    internal static async Task GarantirIntegridadeAsync(string destino, CancellationToken ct = default)
     {
-        var resultado = await VerificarIntegridadeAsync(destino);
-        if (resultado == "ok") return;
+        var causa = await ObterCausaFalhaAsync(destino, ct);
+        if (causa is null) return;
 
         File.Move(destino, destino + SufixoCorrompido, overwrite: true);
-        throw new InvalidOperationException("Backup gerado falhou no integrity_check.",
-            new InvalidDataException(resultado));
+        throw new InvalidOperationException(MensagemFalhaIntegridade, causa);
+    }
+
+    private static async Task<Exception?> ObterCausaFalhaAsync(string destino, CancellationToken ct)
+    {
+        try
+        {
+            var resultado = await VerificarIntegridadeAsync(destino, ct);
+            return resultado == "ok" ? null : new InvalidDataException(resultado);
+        }
+        catch (SqliteException ex)
+        {
+            return ex;
+        }
     }
 
     /// Apaga snapshots mais antigos que `dias` e devolve quantos removeu.

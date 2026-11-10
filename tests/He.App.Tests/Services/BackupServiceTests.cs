@@ -44,6 +44,32 @@ public class BackupServiceTests
         Assert.True(File.Exists(corrompido));
     }
 
+    [Fact]
+    public async Task Copia_que_nao_e_sqlite_vai_para_quarentena_e_falha_alto()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "he-backup-lixo-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var original = Path.Combine(dir, "he_x.db");
+            File.WriteAllText(original, "lixo");
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => BackupService.GarantirIntegridadeAsync(original));
+
+            Assert.Equal("Backup gerado falhou no integrity_check.", ex.Message);
+            Assert.IsType<SqliteException>(ex.InnerException);
+            Assert.False(File.Exists(original));
+            Assert.True(File.Exists(original + ".corrompido"));
+        }
+        finally
+        {
+            // Pools guardam handles de arquivo: sem limpar, o Directory.Delete falha no Windows.
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private static async Task SeedAsync(AppDbContext db, int quantidade)
     {
         var competencia = new Competencia
