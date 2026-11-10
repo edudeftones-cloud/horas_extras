@@ -188,4 +188,63 @@ public class FolhaImportadorTests
         Assert.Empty(res.Erros);
         Assert.Equal(decimal.Parse(esperado, CultureInfo.InvariantCulture), res.Dados.Lancamentos[0].Valor);
     }
+
+    [Fact]
+    public void Folha_duracao_em_horas_vira_horas_decimais()
+    {
+        using var ms = FolhaComCelula(17, TimeSpan.FromMinutes(150));
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Erros);
+        Assert.Equal(2.5m, res.Dados.Lancamentos[0].Horas);
+    }
+
+    [Fact]
+    public void Folha_data_no_valor_vira_erro_de_linha()
+    {
+        using var ms = FolhaComCelula(19, new DateTime(2026, 3, 10));
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Dados.Lancamentos);
+        Assert.Contains(res.Erros, e => e.StartsWith("Linha 2:") && e.Contains("ilegível"));
+    }
+
+    [Fact]
+    public void Folha_duracao_no_valor_vira_erro_de_linha()
+    {
+        using var ms = FolhaComCelula(19, TimeSpan.FromMinutes(150));
+
+        var res = FolhaImportador.Importar(ms);
+
+        Assert.Empty(res.Dados.Lancamentos);
+        Assert.Contains(res.Erros, e => e.StartsWith("Linha 2:") && e.Contains("ilegível"));
+    }
+
+    // Linha válida com uma única célula tipada (data/duração) na coluna indicada.
+    private static MemoryStream FolhaComCelula(int indiceColuna, object valor)
+    {
+        var linha = new object?[] { 1, "FILIAL", "019110", "MARTA", "ATIVO", "TEC", "SEC I", "SUP I", "GER I", "DIR I", "1", null, 2026, "12/2026", "P", 1, "HORA EXTRA 60%", 2.0, 12, 80.00 };
+        linha[indiceColuna] = valor;
+
+        using var wb = new ClosedXML.Excel.XLWorkbook();
+        var ws = wb.AddWorksheet("Sheet");
+        for (var c = 0; c < CabecalhoPadrao.Length; c++) ws.Cell(1, c + 1).Value = CabecalhoPadrao[c];
+        for (var c = 0; c < linha.Length; c++)
+        {
+            switch (linha[c])
+            {
+                case string s: ws.Cell(2, c + 1).Value = s; break;
+                case TimeSpan ts: ws.Cell(2, c + 1).Value = ts; break;
+                case DateTime dt: ws.Cell(2, c + 1).Value = dt; break;
+                case double d: ws.Cell(2, c + 1).Value = d; break;
+                case int i: ws.Cell(2, c + 1).Value = i; break;
+            }
+        }
+        var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Position = 0;
+        return ms;
+    }
 }

@@ -76,8 +76,8 @@ public static class FolhaImportador
                 if (dir == "") dir = cadeia.Diretoria;
             }
 
-            if (!LerDecimalDaLinha(linha, mapa.Horas, res, logger, out var horas)) continue;
-            if (!LerDecimalDaLinha(linha, mapa.Valor, res, logger, out var valor)) continue;
+            if (!LerDecimalDaLinha(linha, mapa.Horas, colunaDeHoras: true, res, logger, out var horas)) continue;
+            if (!LerDecimalDaLinha(linha, mapa.Valor, colunaDeHoras: false, res, logger, out var valor)) continue;
 
             res.Dados.Lancamentos.Add(new FolhaLancamentoDados
             {
@@ -225,20 +225,21 @@ public static class FolhaImportador
 
     // Valor de horas/valor da folha. Célula ilegível não vira 0: vira erro de linha
     // (linha desprezada) para não lançar zero no painel sem ninguém perceber.
-    private static bool LerDecimalDaLinha(IXLRow linha, int coluna, FolhaImportResult res, ILogger? logger, out decimal valor)
+    private static bool LerDecimalDaLinha(IXLRow linha, int coluna, bool colunaDeHoras, FolhaImportResult res,
+        ILogger? logger, out decimal valor)
     {
         valor = 0m;
         if (coluna <= 0) return true;
         var celula = linha.Cell(coluna);
-        if (TentarDecimal(celula, out valor, logger)) return true;
+        if (TentarDecimal(celula, out valor, logger, colunaDeHoras)) return true;
         res.Erros.Add($"Linha {linha.RowNumber()}: valor ilegível '{TextoDe(celula, logger)}' — linha desprezada.");
         return false;
     }
 
     /// Lê célula como decimal. Aceita: vazia (0), numérica, "-"/"--" (0), só dígitos,
     /// decimal pt-BR com milhar "." e vírgula decimal, prefixo "R$" e espaços/NBSP.
-    /// Qualquer outro conteúdo devolve false.
-    internal static bool TentarDecimal(IXLCell c, out decimal valor, ILogger? logger = null)
+    /// Em coluna de horas, duração (hh:mm) vira horas decimais. Qualquer outro conteúdo devolve false.
+    internal static bool TentarDecimal(IXLCell c, out decimal valor, ILogger? logger = null, bool aceitaDuracao = false)
     {
         valor = 0m;
         if (c.IsEmpty()) return true;
@@ -248,6 +249,7 @@ public static class FolhaImportador
             {
                 XLDataType.Number => TentarDecimalDeNumero(c.GetDouble(), out valor),
                 XLDataType.Text => TentarDecimalDeTexto(c.GetString(), out valor),
+                XLDataType.TimeSpan when aceitaDuracao => TentarDuracaoEmHoras(c.GetTimeSpan(), out valor),
                 _ => false,
             };
         }
@@ -263,6 +265,12 @@ public static class FolhaImportador
         valor = 0m;
         if (double.IsNaN(numero) || double.IsInfinity(numero)) return false;
         valor = (decimal)numero;
+        return true;
+    }
+
+    private static bool TentarDuracaoEmHoras(TimeSpan duracao, out decimal valor)
+    {
+        valor = (decimal)duracao.TotalHours;
         return true;
     }
 
