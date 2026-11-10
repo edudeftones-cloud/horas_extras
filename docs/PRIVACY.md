@@ -90,7 +90,7 @@ o titular exerce o direito via RH, que opera o painel:
 
 | Direito | Como | Observação |
 |---|---|---|
-| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com todo o histórico, todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança, acessos temporários e as entradas de `AuditoriaAdmin` cujo SAM é o do titular, inclusive vinculação e desvinculação de conta feitas por auditor (o autor da operação aparece no detalhe, em `por=`) |
+| Acesso / portabilidade | `GET /api/admin/dados/exportar?sam=` ou `?chapa=` | JSON com o histórico de todas as competências: lançamentos, folha, divergências, vínculo AD, trilha de acesso, funções de confiança, acessos temporários e as entradas de `AuditoriaAdmin` cujo SAM é o do titular (inclusive vinculação e desvinculação de conta feitas por auditor, com o autor em `por=`). **Não entram** na exportação automática as entradas gravadas com o SAM do autor, que citam o titular só no detalhe: concessão e revogação de acesso temporário (`conceder-acesso`, `revogar-acesso`) e exclusão de titular (`excluir-titular`). Se solicitadas, o auditor as recupera manualmente, buscando na trilha o `norm=` do titular no detalhe |
 | Eliminação / anonimização | `POST /api/admin/dados/anonimizar` | exige `motivo`; preserva agregados e a trilha de auditoria |
 | Confirmação de tratamento | mesmo endpoint de acesso | 404 quando não há dado do titular |
 
