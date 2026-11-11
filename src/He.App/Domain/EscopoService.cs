@@ -51,22 +51,29 @@ public static class EscopoService
 
         var acessos = fontes.Acessos.Where(a => a.NormNome == pessoaNorm && a.Vigente(hoje)).ToList();
         foreach (var a in acessos)
-        {
-            foreach (var secao in a.ListaSecoes())
-            {
-                normSecoes.Add(secao);
-                if (!a.IncluiSubordinadas) continue;
-                var chave = Chave(secao);
-                var naBase = fontes.SecoesBase.FirstOrDefault(b => Chave(b.NormDescricao) == chave);
-                if (naBase is not null)
-                    normSecoes.AddRange(HierarquiaSecao.Descendentes(fontes.SecoesBase, naBase.Codigo).Select(s => s.NormDescricao));
-            }
-        }
+            normSecoes.AddRange(SecoesDoAcesso(a, fontes.SecoesBase));
 
         var rotulo = RotuloMapa(lista, pessoaNorm)
                      ?? titulares.Select(t => t.Funcao + " — " + t.DescricaoSecao.Trim()).FirstOrDefault()
                      ?? RotuloAcesso(acessos);
         return new EscopoPessoa(normSecoes, rotulo);
+    }
+
+    /// Seções que um acesso manual concede: as informadas e, com "incluir subordinadas", as que
+    /// estão abaixo delas na base do RH. Fonte única para o escopo real e para a aba Gestores.
+    public static IEnumerable<string> SecoesDoAcesso(AcessoManual acesso, IEnumerable<SecaoBase> secoesBase)
+    {
+        var baseLista = secoesBase as IReadOnlyCollection<SecaoBase> ?? secoesBase.ToList();
+        foreach (var secao in acesso.ListaSecoes())
+        {
+            yield return secao;
+            if (!acesso.IncluiSubordinadas) continue;
+            var chave = Chave(secao);
+            var naBase = baseLista.FirstOrDefault(b => Chave(b.NormDescricao) == chave);
+            if (naBase is null) continue;
+            foreach (var s in HierarquiaSecao.Descendentes(baseLista, naBase.Codigo))
+                yield return s.NormDescricao;
+        }
     }
 
     // Prioriza o nível mais alto (Diretoria → Gerência → Supervisão), como já fazia o painel.

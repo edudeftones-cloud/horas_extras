@@ -373,7 +373,7 @@ public static class AcessosEndpoints
             var l = Obter(a.NormNome, a.Nome);
             l.Origens.Add("manual");
             l.Area ??= "Acesso temporário";
-            l.Secoes.UnionWith(a.ListaSecoes().Select(EscopoService.Chave));
+            l.Secoes.UnionWith(EscopoService.SecoesDoAcesso(a, f.SecoesBase).Select(EscopoService.Chave));
         }
 
         return porNorm.Values.OrderBy(l => l.NormNome, StringComparer.Ordinal).Select(l =>

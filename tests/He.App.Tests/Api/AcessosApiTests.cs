@@ -348,6 +348,27 @@ public class AcessosApiTests
     }
 
     [Fact]
+    public async Task Pessoas_conta_subordinadas_do_acesso_manual_como_o_escopo_real()
+    {
+        // Acesso manual com "incluir subordinadas" concede a seção e as abaixo dela no escopo
+        // (EscopoService); a aba Gestores mostrava só a seção informada (caso Jorge → GERE, 11/11).
+        using var host = await CriarAsync();
+        await SeedBaseAsync(host.Factory);
+        using (var scope = host.Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AcessoStore>().CriarAcessoAsync(new AcessoManual
+            {
+                Nome = "Coordenador Teste", NormNome = "COORDENADOR TESTE", Secoes = Sugov,
+                IncluiSubordinadas = true, Motivo = "mesmo escopo da gerência"
+            }, "admin");
+        using var adm = await LogarAsync(host);
+
+        var coord = Json(await (await adm.GetAsync("/api/admin/pessoas")).Content.ReadAsStringAsync()).RootElement
+            .GetProperty("pessoas").EnumerateArray().Single(x => x.GetProperty("normNome").GetString() == "COORDENADOR TESTE");
+
+        Assert.Equal(2, coord.GetProperty("numeroSecoes").GetInt32());   // SUGOV + SEHIG
+    }
+
+    [Fact]
     public async Task Pessoas_lista_titulares_da_base_mesmo_sem_competencia()
     {
         // Base do RH importada antes da 1ª planilha mensal: os titulares precisam aparecer na
