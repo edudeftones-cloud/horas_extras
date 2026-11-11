@@ -47,7 +47,9 @@ export default async function globalSetup(_: FullConfig): Promise<void> {
   });
   if (!r.ok()) throw new Error(`import falhou: ${r.status()} ${await r.text()}`);
   const imp = await r.json();
-  if (imp.secoes !== 2 || imp.lancamentos !== 4 || (imp.erros ?? []).length > 0) {
+  // A resposta agrupa por aba (extras/folha/divergencias); a planilha do E2E só tem EXTRAS.
+  const ext = imp.extras ?? {};
+  if (!ext.sucesso || ext.secoes !== 2 || ext.lancamentos !== 4 || (ext.erros ?? []).length > 0) {
     throw new Error(`import inesperado: ${JSON.stringify(imp)}`);
   }
 
