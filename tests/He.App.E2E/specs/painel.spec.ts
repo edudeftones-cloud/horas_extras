@@ -4,7 +4,8 @@ import { loginPainel } from '../helpers/ui';
 test.describe('painel', () => {
   test('auditor vê a régua do período e os KPIs', async ({ page }) => {
     await loginPainel(page, 'admin');
-    await expect(page.locator('#regua .dia')).toHaveCount(19);
+    // Período gravado = intervalo real dos lançamentos (6d239e0): fixture vai de 26/08 a 29/08.
+    await expect(page.locator('#regua .dia')).toHaveCount(4);
     await expect(page.locator('#k2')).not.toHaveText('—');
   });
 

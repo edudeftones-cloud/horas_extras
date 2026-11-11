@@ -24,7 +24,8 @@ test.describe('painel do dia', () => {
 
   test('dia sem dados mostra estado vazio', async ({ page }) => {
     await loginPainel(page, 'admin');
-    await page.locator('#regua .dia[aria-label^="20/08"]').click();
+    // 28/08 está dentro do período (26/08 a 29/08) e não tem lançamento na fixture.
+    await page.locator('#regua .dia[aria-label^="28/08"]').click();
     await expect(page.locator('#diaCmp')).toContainText('Sem horas extras');
   });
 
