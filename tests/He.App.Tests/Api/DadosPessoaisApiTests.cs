@@ -167,6 +167,46 @@ public class DadosPessoaisApiTests
         Assert.Equal("admin", exclusao.GetProperty("por").GetString());
     }
 
+    // Ações feitas SOBRE o titular por outro operador (conceder acesso, excluir/reativar da
+    // BASE, pedidos LGPD) são gravadas com o SAM do autor e o titular no Detalhe. O direito de
+    // acesso alcança essas linhas; nome que só começa igual (homônimo parcial) não entra.
+    [Fact]
+    public async Task Export_inclui_auditoria_sobre_o_titular_feita_por_outro_autor()
+    {
+        using var host = await CriarAsync();
+        await SemearAsync(host.Factory);
+        using (var scope = host.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var norm = Texto.Norm(NomeTitular);
+            db.AuditoriaAdmin.AddRange(
+                new AuditoriaAdmin { Utc = DateTime.UtcNow, SamAccountName = "outro.auditor", Acao = "conceder-acesso",
+                    Detalhe = $"norm={norm}; secoes=SETOR UM; subordinadas=True; ate=-; motivo=ferias" },
+                new AuditoriaAdmin { Utc = DateTime.UtcNow, SamAccountName = "outro.auditor", Acao = "lgpd-exportar",
+                    Detalhe = $"chapa={ChapaTitular}" },
+                new AuditoriaAdmin { Utc = DateTime.UtcNow, SamAccountName = "outro.auditor", Acao = "conceder-acesso",
+                    Detalhe = $"norm={norm} SILVA; secoes=SETOR DOIS; subordinadas=False; ate=-; motivo=x" },
+                // motivo é texto livre: um ";norm=" digitado nele não pode atribuir a linha ao titular
+                new AuditoriaAdmin { Utc = DateTime.UtcNow, SamAccountName = "outro.auditor", Acao = "conceder-acesso",
+                    Detalhe = $"norm=OUTRA PESSOA; secoes=SETOR TRES; subordinadas=False; ate=-; motivo=ferias; norm={norm}" });
+            await db.SaveChangesAsync();
+        }
+        using var c = new Cliente(host.Factory);
+        await c.PostJsonAsync("/api/login", new { usuario = "admin", senha = "x" });
+
+        var r = await c.GetAsync($"/api/admin/dados/exportar?sam={Sam}");
+        Assert.Equal(200, (int)r.StatusCode);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        var detalhes = doc.RootElement.GetProperty("auditoria").EnumerateArray()
+            .Where(a => a.GetProperty("sam").GetString() == "outro.auditor")
+            .Select(a => a.GetProperty("detalhe").GetString()).ToList();
+
+        Assert.Contains(detalhes, d => d!.Contains("secoes=SETOR UM"));
+        Assert.Contains(detalhes, d => d == $"chapa={ChapaTitular}");
+        Assert.DoesNotContain(detalhes, d => d!.Contains("SETOR DOIS"));
+        Assert.DoesNotContain(detalhes, d => d!.Contains("SETOR TRES"));
+    }
+
     [Fact]
     public async Task Anonimizar_remove_exclusoes_manuais_do_titular()
     {

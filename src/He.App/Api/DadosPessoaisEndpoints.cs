@@ -169,7 +169,8 @@ public static class DadosPessoaisEndpoints
                     chapas = titular.Chapas,
                 }, statusCode: 409);
 
-            var res = await svc.AnonimizarAsync(titular, dto.Sam?.Trim(), dto.Motivo,
+            // Motivo não-vazio já garantido por ValidarEntradaAnonimizacao acima.
+            var res = await svc.AnonimizarAsync(titular, dto.Sam?.Trim(), dto.Motivo!,
                 cu.Sam, ctx.RequestAborted);
             if (res is null)
                 return Results.Json(new { erro = "Titular não encontrado." }, statusCode: 404);
@@ -196,6 +197,41 @@ public static class DadosPessoaisEndpoints
                 },
             });
         });
+    }
+
+    /// Auditoria do titular: linhas em que ele é o autor (SAM) e linhas sobre ele feitas por
+    /// outro operador — gravadas com o SAM do autor e o titular num segmento do Detalhe
+    /// ("norm=NOME; ...", "sam=X", "sam=-;chapa=X;flag=off"). Compara segmento inteiro, então
+    /// homônimo parcial não casa ("norm=PAULO" ≠ "norm=PAULO SILVA").
+    private static async Task<List<AuditoriaAdmin>> AuditoriaDoTitularAsync(AppDbContext db,
+        List<string> sams, List<string> norms, IReadOnlyCollection<string> chapas)
+    {
+        var chaves = norms.Select(n => "norm=" + n)
+            .Concat(sams.Select(s => "sam=" + s))
+            .Concat(chapas.Select(c => "chapa=" + c))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (chaves.Count == 0) return new List<AuditoriaAdmin>();
+
+        // Pré-filtro no banco por marcador genérico; o casamento exato por segmento é em
+        // memória (não traduzível para SQL). A tabela de auditoria é pequena (centenas/ano).
+        var candidatas = await db.AuditoriaAdmin.AsNoTracking()
+            .Where(a => sams.Contains(a.SamAccountName)
+                        || a.Detalhe.Contains("norm=") || a.Detalhe.Contains("sam=") || a.Detalhe.Contains("chapa="))
+            .ToListAsync();
+
+        // Só os segmentos identificadores INICIAIS contam ("norm=A; secoes=..." ou
+        // "sam=-;chapa=X;flag=off"). Campos livres que vêm depois (motivo=, nome=, q=) podem
+        // conter "; norm=OUTRO" digitado e não podem atribuir a linha a outra pessoa.
+        bool SobreOTitular(string detalhe) => detalhe
+            .Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .TakeWhile(s => s.StartsWith("norm=", StringComparison.Ordinal)
+                            || s.StartsWith("sam=", StringComparison.Ordinal)
+                            || s.StartsWith("chapa=", StringComparison.Ordinal))
+            .Any(chaves.Contains);
+
+        return candidatas
+            .Where(a => sams.Contains(a.SamAccountName, StringComparer.OrdinalIgnoreCase) || SobreOTitular(a.Detalhe))
+            .OrderBy(a => a.Utc).ToList();
     }
 
     /// Monta o export completo do titular, ou null se ele não existe em nenhuma tabela.
@@ -241,13 +277,11 @@ public static class DadosPessoaisEndpoints
             ? new List<EventoAcesso>()
             : await db.EventosAcesso.Where(e => sams.Contains(e.SamAccountName)).OrderBy(e => e.Utc).ToListAsync();
 
-        var auditoria = sams.Count == 0
-            ? new List<AuditoriaAdmin>()
-            : await db.AuditoriaAdmin.Where(a => sams.Contains(a.SamAccountName)).OrderBy(a => a.Utc).ToListAsync();
-
         // Base do RH (função de confiança) e acessos temporários: por chapa ou pelo nome
         // normalizado dos vínculos — também são dado pessoal guardado sobre a pessoa.
         var norms = vinculos.Select(v => v.NormNome).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+
+        var auditoria = await AuditoriaDoTitularAsync(db, sams, norms, chapas);
         var funcoes = await db.Titulares.AsNoTracking()
             .Where(t => chapas.Contains(t.Chapa) || norms.Contains(t.NormNome)).OrderBy(t => t.Id).ToListAsync();
         var acessosTemp = norms.Count == 0
