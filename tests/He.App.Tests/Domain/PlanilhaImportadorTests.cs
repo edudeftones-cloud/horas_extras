@@ -34,4 +34,49 @@ public class PlanilhaImportadorTests
         Assert.True(r.Abortar);
         Assert.Contains(r.Erros, e => e.Contains("EXTRAS"));
     }
+
+    [Fact]
+    public void Importar_aba_extras_com_nome_diferente_funciona()
+    {
+        var stream = new XlsxBuilder()
+            .ComMapa(("SEALM - SERVICO", "ANDERSON", "JULIANE", "LOURDES"))
+            .Gerar();
+
+        using var wb = new ClosedXML.Excel.XLWorkbook(stream);
+        var extraSheet = wb.Worksheets.Last();
+        extraSheet.Name = "Sheet";
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+        var r = PlanilhaImportador.Importar(ms, "Setembro/2026",
+            new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 31));
+        Assert.False(r.Abortar);
+        Assert.Empty(r.Erros);
+    }
+
+    [Fact]
+    public void Importar_aba_mapa_com_nome_tipo_totvs_funciona()
+    {
+        var stream = new XlsxBuilder()
+            .ComMapa(("SEALM - SERVICO", "ANDERSON", "JULIANE", "LOURDES"),
+                     ("TOTAL", "", "", ""))
+            .ComExtras(("021975", "ADAMOE SILVA", "MAQUEIRO", "SEALM - SERVICO",
+                       "ANDERSON", "JULIANE", "LOURDES", "26/08/2026", "00:32"))
+            .Gerar();
+
+        using var wb = new ClosedXML.Excel.XLWorkbook(stream);
+        var mapaSheet = wb.Worksheets.First();
+        mapaSheet.Name = "BASE_GESTOR";
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+        var r = PlanilhaImportador.Importar(ms, "Setembro/2026",
+            new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 31));
+        Assert.False(r.Abortar);
+        Assert.Empty(r.Erros);
+    }
 }

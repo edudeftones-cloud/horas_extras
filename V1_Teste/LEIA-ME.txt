@@ -1,0 +1,78 @@
+================================================================================
+  📊 KIT INTELIGÊNCIA DE HORAS EXTRAS — V1 SPRINT 1
+================================================================================
+
+Bem-vindo! Este kit analisa suas horas extras e calcula o impacto da EC 141.
+
+================================================================================
+  ⚡ COMECE AQUI (3 Passos)
+================================================================================
+
+1. ABRIR O PAINEL
+   └─ Clique duplo em: Abrir_Dashboard.bat
+      (Abre o painel automaticamente no seu navegador)
+
+2. CARREGAR DADOS
+   └─ Coloque seu arquivo de ponto (XLSX) em: 01_arquivos_brutos/
+   └─ Clique duplo em: Atualizar_Dados.bat
+      (Processa o arquivo automaticamente)
+
+3. VER RESULTADOS
+   └─ O painel mostra:
+      • Custo total de horas extras
+      • Impacto do divisor (EC 141)
+      • Colaboradores em concentração
+      • Comparativo com mês anterior
+
+================================================================================
+  📂 ESTRUTURA DE PASTAS
+================================================================================
+
+Kit_Inteligencia_Horas_Extras/
+├── Abrir_Dashboard.bat .................. Clique aqui para abrir o painel
+├── Atualizar_Dados.bat ................. Processa arquivo XLSX
+├── LEIA-ME.txt ......................... Este arquivo
+│
+├── 01_arquivos_brutos/ ................. Coloque seu arquivo XLSX aqui
+├── 02_processados/ ..................... Dados processados (auto-gerado)
+│   └── dados_painel.js ................. Dados que o painel usa
+│
+├── 03_historico_competencias/ .......... Backups automáticos de meses
+├── 04_exportacoes_gestores/ ............ PDFs e mini-painéis (quando pronto)
+└── 05_skill_automacao_ia/ .............. Ferramentas de processamento
+
+================================================================================
+  ⚠️ DISCLAIMER LEGAL
+================================================================================
+
+Este é um documento de NATUREZA GERENCIAL E FINANCEIRA.
+
+NÃO é parecer jurídico.
+
+Para temas legais (cumprimento de EC 141, CLT, acordos coletivos),
+consulte seu advogado trabalhista ou contador.
+
+================================================================================
+  💡 DICAS
+================================================================================
+
+• Navegador recomendado: Google Chrome (funciona offline)
+
+• Arquivo XLSX: Pode ser seu relatório de ponto mensal
+  (TOTVS, Secullum, Pontomais, Ahgora, etc)
+
+• Se tiver problema: Abra o console (F12) e procure por mensagens vermelhas
+
+• Dark Mode: Pressione Ctrl+Shift+L se seu Chrome suportar
+
+• Impressão: Pressione Ctrl+P para imprimir o painel em PDF
+
+================================================================================
+  📧 SUPORTE
+================================================================================
+
+Dúvidas? Abra o arquivo: 05_skill_automacao_ia/CONTATO.txt
+
+Ou acesse: https://calculadora-ec141.vercel.app
+
+================================================================================
