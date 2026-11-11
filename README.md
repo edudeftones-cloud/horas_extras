@@ -69,6 +69,7 @@ dotnet run --project src/He.App --urls http://localhost:5080
 | `AllowedHosts` | Allowlist de Host (anti DNS-rebinding) | `localhost` |
 | `App__ContatoRh` | E-mail de contato exibido ao usuário | — |
 | `ForwardedHeaders__KnownProxy` | IP do proxy TLS confiável (liga forwarded headers restritos) | vazio (desligado) |
+| `ForwardedHeaders__KnownNetwork` | Sub-rede CIDR do proxy (ex.: rede Docker do Traefik); alternativa ao `KnownProxy`. Nunca `0.0.0.0/0` | vazio (desligado) |
 
 ## Segurança
 
