@@ -7,6 +7,15 @@ namespace He.App.Domain;
 
 public static class DivergenciaImportador
 {
+    internal static bool EhColunaExtra(string nome) =>
+        nome.Contains("EXTRA EXECUTADAS") || nome.Contains("EXTRAS ACIMA DE 2H");
+
+    internal static bool EhColunaInterjornada(string nome) =>
+        nome is "INTERJORNADA" or "INTERJONADA";
+
+    private static bool EhColunaBatidas(string nome) =>
+        nome.Contains("BATIDAS INCLUIDAS") || nome.Contains("BATIDAS INSERIDAS");
+
     private sealed class MapaColunas
     {
         public int LinhaCabecalho;
@@ -155,11 +164,11 @@ public static class DivergenciaImportador
                 else if (m.Batida3 < 0 && n == "BATIDA3") m.Batida3 = c.Address.ColumnNumber;
                 else if (m.Batida4 < 0 && n == "BATIDA4") m.Batida4 = c.Address.ColumnNumber;
                 else if (m.HTrab < 0 && n == "HTRAB") m.HTrab = c.Address.ColumnNumber;
-                else if (m.Extra2h < 0 && n.Contains("EXTRA EXECUTADAS")) m.Extra2h = c.Address.ColumnNumber;
+                else if (m.Extra2h < 0 && EhColunaExtra(n)) m.Extra2h = c.Address.ColumnNumber;
                 else if (m.Intra < 0 && n == "INTRAJORNADA") m.Intra = c.Address.ColumnNumber;
-                else if (m.Inter < 0 && n == "INTERJORNADA") m.Inter = c.Address.ColumnNumber;
+                else if (m.Inter < 0 && EhColunaInterjornada(n)) m.Inter = c.Address.ColumnNumber;
                 else if (m.Dias7 < 0 && n.Contains("7 DIAS")) m.Dias7 = c.Address.ColumnNumber;
-                else if (m.Batidas < 0 && n.Contains("BATIDAS INCLUIDAS")) m.Batidas = c.Address.ColumnNumber;
+                else if (m.Batidas < 0 && EhColunaBatidas(n)) m.Batidas = c.Address.ColumnNumber;
             }
             if (m.Chapa > 0 && m.Data > 0 && (m.Extra2h > 0 || m.Intra > 0))
                 return m;

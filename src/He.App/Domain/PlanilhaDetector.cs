@@ -27,9 +27,9 @@ public static class PlanilhaDetector
                     var n = Texto.Norm(c.GetFormattedString());
                     if (n.StartsWith("DESC") && n.Contains("EVENTO")) temDescEvento = true;
                     if (n.Contains("VALOR") && n.Contains("EVENTO")) temValorEvento = true;
-                    if (n.Contains("EXTRA EXECUTADAS")) temExtra = true;
+                    if (DivergenciaImportador.EhColunaExtra(n)) temExtra = true;
                     if (n == "INTRAJORNADA") temIntra = true;
-                    if (n == "INTERJORNADA") temInter = true;
+                    if (DivergenciaImportador.EhColunaInterjornada(n)) temInter = true;
                 }
             }
         }
@@ -63,9 +63,9 @@ public static class PlanilhaDetector
                     var n = Texto.Norm(c.GetFormattedString());
                     if (n.StartsWith("DESC") && n.Contains("EVENTO")) temDescEvento = true;
                     if (n.Contains("VALOR") && n.Contains("EVENTO")) temValorEvento = true;
-                    if (n.Contains("EXTRA EXECUTADAS")) temExtra = true;
+                    if (DivergenciaImportador.EhColunaExtra(n)) temExtra = true;
                     if (n == "INTRAJORNADA") temIntra = true;
-                    if (n == "INTERJORNADA") temInter = true;
+                    if (DivergenciaImportador.EhColunaInterjornada(n)) temInter = true;
                 }
             }
         }

@@ -5,6 +5,28 @@ namespace He.App.Tests.Domain;
 public class DivergenciaImportadorTests
 {
     [Fact]
+    public void DetectaEImportaCabecalhosDoRelatorioGeralDeOutubro()
+    {
+        string[] cab = { "CHAPA", "NOME", "SECAO", "FUNCAO", "PERIODO", "DIA_SEMANA", "DATA", "HORARIO", "TURNO", "INTERVALO", "SUPERVISÃO", "GERÊNCIA", "BATIDA1", "BATIDA2", "BATIDA3", "BATIDA4", "BASE", "HTRAB", "EXTRAS ACIMA DE 2HRS", "INTERJONADA", "INTRAJORNADA", "7 DIAS TRAB SEM FOLGA", "BATIDAS INSERIDAS" };
+        using var ms = new XlsxBuilder().ComDivergencias(cab,
+            new object?[] { "000001", "PESSOA EXEMPLO", "SETOR EXEMPLO", "FUNCAO", "20/09/2026 à 19/10/2026", "Segunda", "19/10/2026", "07:00", "DIURNO", "01:00", "SUP", "GER", null, null, null, null, null, "08:00", "02:30", "09:00", "00:30", "SIM", 3 }).Gerar();
+
+        Assert.Equal(TipoPlanilha.Divergencias, PlanilhaDetector.Detectar(ms));
+        Assert.Contains(TipoPlanilha.Divergencias, PlanilhaDetector.DetectarTodos(ms));
+        ms.Position = 0;
+        var resultado = DivergenciaImportador.Importar(ms);
+        Assert.False(resultado.Abortar);
+        Assert.Empty(resultado.Erros);
+        Assert.Equal(new DateOnly(2026, 9, 20), resultado.Dados.PeriodoInicio);
+        Assert.Equal(new DateOnly(2026, 10, 19), resultado.Dados.PeriodoFim);
+        var linha = Assert.Single(resultado.Dados.Lancamentos);
+        Assert.Equal("02:30", linha.ExtraAcima2h);
+        Assert.Equal("09:00", linha.Interjornada);
+        Assert.Equal("00:30", linha.Intrajornada);
+        Assert.Equal("SIM", linha.Dias7SemFolga);
+        Assert.Equal(3, linha.BatidasIncluidas);
+    }
+    [Fact]
     public void ImportaSemColunaOpcionalDeNome()
     {
         string[] cab = { "CHAPA", "PERIODO", "DATA", "EXTRA EXECUTADAS ACIMA 2H", "INTRAJORNADA" };
