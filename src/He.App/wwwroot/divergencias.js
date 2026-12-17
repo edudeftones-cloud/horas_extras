@@ -62,9 +62,12 @@
     try { D = await api('/api/divergencias'); } catch { D = null; }
     finally { carregando = false; }
     if (!D) {
+      $('divPeriodo').textContent = '';
       $('divKpis').innerHTML = '<div class="empty">Nenhuma divergência importada. A Auditoria pode importar em <a class="link" href="admin/import.html">Administração</a>.</div>';
       return;
     }
+    const dataBr = s => (s || '').slice(0, 10).split('-').reverse().join('/');
+    $('divPeriodo').textContent = 'Período das divergências: ' + dataBr(D.competencia.periodoInicio) + ' a ' + dataBr(D.competencia.periodoFim);
     render();
   }
 
