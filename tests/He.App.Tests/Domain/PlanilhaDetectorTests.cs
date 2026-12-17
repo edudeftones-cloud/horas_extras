@@ -5,6 +5,21 @@ namespace He.App.Tests.Domain;
 public class PlanilhaDetectorTests
 {
     [Fact]
+    public void DetectaEImportaExportacaoSimplesDeExtras()
+    {
+        string[] cab = { "Chapa", "Nome", "Função", "Seção", "Supervisor", "Gerência", "Diretoria", "Data", "Duração" };
+        using var ms = new XlsxBuilder().ComFolha(cab,
+            new object?[] { "001", "PESSOA", "FUNCAO", "SEC A", "SUP", "GER", "DIR", "02/12/2026", "09:41" }).Gerar();
+
+        Assert.Equal(TipoPlanilha.Extras, PlanilhaDetector.Detectar(ms));
+        Assert.Contains(TipoPlanilha.Extras, PlanilhaDetector.DetectarTodos(ms));
+        ms.Position = 0;
+        var resultado = PlanilhaImportador.Importar(ms, "Dezembro/2026", new DateOnly(2026, 11, 20), new DateOnly(2026, 12, 16));
+        Assert.False(resultado.Abortar);
+        Assert.Equal(581, Assert.Single(resultado.Dados.Lancamentos).Minutos);
+        Assert.Equal("SUP", Assert.Single(resultado.Dados.Secoes).Supervisor);
+    }
+    [Fact]
     public void DetectaExtras()
     {
         using var ms = new XlsxBuilder()

@@ -85,7 +85,8 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
         if (sobrepoe) return null;
 
         return $"Período da divergência ({dados.PeriodoInicio:dd/MM/yyyy} a {dados.PeriodoFim:dd/MM/yyyy}) " +
-            $"não coincide com a competência ativa ({inicio:dd/MM/yyyy} a {fim:dd/MM/yyyy}).";
+            $"não coincide com a competência ativa ({inicio:dd/MM/yyyy} a {fim:dd/MM/yyyy}). " +
+            "Importe uma planilha de divergências do mesmo período da competência ativa.";
     }
 
     // Resolver supervisão/gerência a partir do mapa de seções da competência
