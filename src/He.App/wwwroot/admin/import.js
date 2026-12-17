@@ -82,6 +82,7 @@
     if (!r) return '';
     return '<div class="card">' +
       '<h4>Divergências — ' + esc(r.competencia || '') + '</h4>' +
+      (r.sucesso === false ? '<div class="bad">Divergências não importadas. ' + esc(r.erro || 'Verifique os erros abaixo.') + '</div>' : '') +
       '<div class="sgrid">' +
         '<div class="stat good"><div class="lbl">Lançamentos</div><div class="val">' + (r.lancamentos || 0).toLocaleString('pt-BR') + '</div></div>' +
         '<div class="stat good"><div class="lbl">Colaboradores</div><div class="val">' + (r.colaboradores || 0).toLocaleString('pt-BR') + '</div></div>' +

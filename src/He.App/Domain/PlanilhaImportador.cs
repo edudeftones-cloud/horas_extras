@@ -23,8 +23,9 @@ public static class PlanilhaImportador
         using var wb = new XLWorkbook(xlsx);
 
         var wsMapa = wb.TryGetWorksheet(AbaMapa, out var m) ? m : null;
-        var wsExtras = wb.TryGetWorksheet(AbaExtras, out var e) ? e : null;
-        if (wsMapa == null || wsExtras == null)
+        var wsExtras = wb.TryGetWorksheet(AbaExtras, out var e) ? e :
+            wb.Worksheets.FirstOrDefault(TemCabecalhoExtrasSimples);
+        if (wsExtras == null || (wsMapa == null && !TemCabecalhoExtrasSimples(wsExtras)))
         {
             if (PareceFolha(wb, logger))
             {
@@ -44,7 +45,7 @@ public static class PlanilhaImportador
         var secoes = res.Dados.Secoes;
         var porNorm = new Dictionary<string, SecaoDados>();
         var porSigla = new Dictionary<string, List<SecaoDados>>();
-        LerMapa(wsMapa, secoes, porNorm, porSigla, logger);
+        if (wsMapa != null) LerMapa(wsMapa, secoes, porNorm, porSigla, logger);
 
         foreach (var linha in wsExtras.RowsUsed().Skip(1))
         {
@@ -88,6 +89,15 @@ public static class PlanilhaImportador
 
         ChecarInvariantes(res);
         return res;
+    }
+
+    // Exportação simples do sistema de ponto, com a cadeia de gestão na própria linha.
+    internal static bool TemCabecalhoExtrasSimples(IXLWorksheet ws)
+    {
+        string[] esperados = { "CHAPA", "NOME", "FUNCAO", "SECAO", "SUPERVISOR", "GERENCIA", "DIRETORIA", "DATA", "DURACAO" };
+        var primeira = ws.FirstRowUsed();
+        return primeira != null && primeira.RowNumber() == 1 &&
+            esperados.Select((nome, i) => Texto.Norm(primeira.Cell(i + 1).GetFormattedString()) == nome).All(x => x);
     }
 
     private static void LerMapa(IXLWorksheet ws, List<SecaoDados> secoes,

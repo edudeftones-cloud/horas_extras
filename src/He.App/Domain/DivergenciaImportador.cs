@@ -53,7 +53,7 @@ public static class DivergenciaImportador
             }
 
             var chapa = TextoDe(linha.Cell(mapa.Chapa), logger);
-            var nome = TextoDe(linha.Cell(mapa.Nome), logger);
+            var nome = mapa.Nome > 0 ? TextoDe(linha.Cell(mapa.Nome), logger) : "";
             var secao = mapa.Secao > 0 ? TextoDe(linha.Cell(mapa.Secao), logger) : "";
             if (chapa == "" && nome == "" && secao == "") continue;
             if (Texto.Norm(chapa) == "TOTAL" || Texto.Norm(nome) == "TOTAL") continue;

@@ -11,7 +11,8 @@ public static class PlanilhaDetector
         xlsx.Position = 0;
         using var wb = new XLWorkbook(xlsx);
 
-        if (wb.TryGetWorksheet("GESTORES POR SEÇÃO", out _) && wb.TryGetWorksheet("EXTRAS", out _))
+        if ((wb.TryGetWorksheet("GESTORES POR SEÇÃO", out _) && wb.TryGetWorksheet("EXTRAS", out _)) ||
+            wb.Worksheets.Any(PlanilhaImportador.TemCabecalhoExtrasSimples))
             return TipoPlanilha.Extras;
 
         bool temDescEvento = false, temValorEvento = false;
@@ -46,7 +47,8 @@ public static class PlanilhaDetector
         xlsx.Position = 0;
         using var wb = new XLWorkbook(xlsx);
 
-        if (wb.TryGetWorksheet("GESTORES POR SEÇÃO", out _) && wb.TryGetWorksheet("EXTRAS", out _))
+        if ((wb.TryGetWorksheet("GESTORES POR SEÇÃO", out _) && wb.TryGetWorksheet("EXTRAS", out _)) ||
+            wb.Worksheets.Any(PlanilhaImportador.TemCabecalhoExtrasSimples))
             tipos.Add(TipoPlanilha.Extras);
 
         bool temDescEvento = false, temValorEvento = false;
