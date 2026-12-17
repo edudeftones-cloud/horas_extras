@@ -21,7 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 public class AdminApiTests
 {
-    private const string Ger = "LOURDES SOANE GUIMARAES ALVES";
+    private const string Ger = "GERENTE EXEMPLO";
 
     [Fact]
     public async Task Import_auditor_cria_competencia_ativa_relinka_e_reporta_orfaos()
@@ -29,7 +29,7 @@ public class AdminApiTests
         using var host = await CriarAsync();
         // Vínculo pré-existente (NormNome casa com líder da nova planilha → permanece) e
         // um vínculo cujo NormNome não lidera mais (→ órfão reportado, não removido).
-        await SeedVinculoAsync(host.Factory, "S-1-5-21-x-2001", "lourdes", Texto.Norm(Ger));
+        await SeedVinculoAsync(host.Factory, "S-1-5-21-x-2001", "gerente.exemplo", Texto.Norm(Ger));
         await SeedVinculoAsync(host.Factory, "S-1-5-21-x-2002", "fulana.ad", Texto.Norm("FULANA DE TAL SUMIU"));
 
         var xlsx = new XlsxBuilder()
@@ -79,7 +79,7 @@ public class AdminApiTests
         var lista = docP.RootElement.GetProperty("pessoas").EnumerateArray().ToList();
         var lourdes = lista.Single(p => p.GetProperty("normNome").GetString() == Texto.Norm(Ger));
         Assert.Equal("vinculado", lourdes.GetProperty("status").GetString());
-        Assert.Equal("lourdes", lourdes.GetProperty("vinculo").GetProperty("sam").GetString());
+        Assert.Equal("gerente.exemplo", lourdes.GetProperty("vinculo").GetProperty("sam").GetString());
         Assert.Contains("Gerente", lourdes.GetProperty("niveis").EnumerateArray().Select(n => n.GetString()));
     }
 
@@ -748,9 +748,9 @@ public class AdminApiTests
         Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().ToListAsync());
     }
 
-    // Divergência de outro período (sem sobreposição com a competência ativa) é recusada.
+    // As datas das divergências pertencem ao arquivo, independentemente dos extras ativos.
     [Fact]
-    public async Task Divergencia_de_periodo_sem_sobreposicao_e_recusada()
+    public async Task Divergencia_de_outro_periodo_e_importada_com_suas_datas()
     {
         using var host = await CriarAsync();
         await SeedCompetenciaAsync(host.Factory, CenarioRelatorio());
@@ -771,12 +771,20 @@ public class AdminApiTests
 
         using var doc = Json(await r.Content.ReadAsStringAsync());
         var div = doc.RootElement.GetProperty("divergencias");
-        Assert.False(div.GetProperty("sucesso").GetBoolean());
-        Assert.Contains("20/10/2026", div.GetProperty("erro").GetString());
+        Assert.True(div.GetProperty("sucesso").GetBoolean());
 
         using var scope = host.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Empty(await db.DivergenciaCompetencias.AsNoTracking().ToListAsync());
+        var competencia = await db.DivergenciaCompetencias.AsNoTracking().SingleAsync();
+        Assert.Equal(new DateOnly(2026, 10, 20), competencia.PeriodoInicio);
+        Assert.Equal(new DateOnly(2026, 11, 19), competencia.PeriodoFim);
+        var lancamento = await db.DivergenciaLancamentos.AsNoTracking().SingleAsync();
+        Assert.Equal(new DateOnly(2026, 11, 17), lancamento.Data);
+        var painel = await c.GetAsync("/api/divergencias");
+        Assert.Equal(200, (int)painel.StatusCode);
+        using var painelDoc = Json(await painel.Content.ReadAsStringAsync());
+        Assert.Equal("2026-10-20", painelDoc.RootElement.GetProperty("competencia").GetProperty("periodoInicio").GetString());
+        Assert.Contains(painelDoc.RootElement.GetProperty("rows").EnumerateArray(), row => row[2].GetString() == "17/11/2026");
     }
 
     // Ordem do envio não muda a regra: divergência enviada ANTES do extras recusado não grava.

@@ -25,8 +25,7 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
         Erro = "Divergências não importadas: a planilha de extras do mesmo envio foi recusada.",
     };
 
-    /// `inicio`/`fim` são o período da competência ativa: a divergência só entra se o período
-    /// da planilha sobrepõe o dela, senão grava dias que não pertencem a essa competência.
+    /// O vínculo com a competência ativa fornece o mapa de acesso. As datas exibidas são as da planilha.
     public async Task<DivergenciaImportacaoResultadoDto> ImportarAsync(Stream arquivo, int competenciaId,
         DateOnly inicio, DateOnly fim, string usuario)
     {
@@ -52,12 +51,6 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
             return res;
         }
 
-        if (ErroDePeriodo(importado.Dados, inicio, fim) is { } erroPeriodo)
-        {
-            res.Erro = erroPeriodo;
-            return res;
-        }
-
         await PreencherCadeiaDoMapaAsync(importado.Dados.Lancamentos, competenciaId);
 
         try
@@ -77,16 +70,6 @@ public sealed class DivergenciaImportacaoService(HeStore store, ILogger<Divergen
             .Select(l => l.Chapa).Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).Count();
         res.Sucesso = true;
         return res;
-    }
-
-    internal static string? ErroDePeriodo(DivergenciaDados dados, DateOnly inicio, DateOnly fim)
-    {
-        var sobrepoe = dados.PeriodoInicio <= fim && dados.PeriodoFim >= inicio;
-        if (sobrepoe) return null;
-
-        return $"Período da divergência ({dados.PeriodoInicio:dd/MM/yyyy} a {dados.PeriodoFim:dd/MM/yyyy}) " +
-            $"não coincide com a competência ativa ({inicio:dd/MM/yyyy} a {fim:dd/MM/yyyy}). " +
-            "Importe uma planilha de divergências do mesmo período da competência ativa.";
     }
 
     // Resolver supervisão/gerência a partir do mapa de seções da competência
